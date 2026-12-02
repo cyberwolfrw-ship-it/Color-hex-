@@ -1,0 +1,396 @@
+```html
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Color Hex — Tactile Tabletop Strategy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #10131A;
+      --bg-panel: #181C26;
+      --bg-slot: #1E2432;
+      --border-subtle: #2C3446;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: #F3F4F6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #10131A;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    /* Unified Flat 2D Hit-Testing: Zero swallowed taps */
+    button,
+    [data-action] {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button *,
+    [data-action] *,
+    #ghost-layer,
+    #ghost-layer * {
+      pointer-events: none;
+    }
+
+    #main-board-svg.interactive-board {
+      touch-action: none;
+    }
+
+    .btn-tactile {
+      transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .btn-tactile:active:not(:disabled) {
+      opacity: 0.8;
+    }
+    .btn-tactile:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .game-card {
+      background: #1C212E;
+      border: 1.5px solid #323B4F;
+      border-radius: 12px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .game-card.selected {
+      border-color: #38BDF8;
+      background: #22293A;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
+    }
+    .game-card.action-card {
+      border-color: #6366F1;
+      background: linear-gradient(180deg, #22243B 0%, #191D2B 100%);
+    }
+    .game-card.action-card.selected {
+      border-color: #A5B4FC;
+      box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.35);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: toastIn 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- ==================== GLOBAL SVG DEFS (GENTLE 4-COLOR SPIRAL WILD) ==================== -->
+  <svg width="0" height="0" class="hidden" aria-hidden="true">
+    <defs>
+      <pattern id="wildSpiralPattern" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 100 100">
+        <rect width="100" height="100" fill="#181C26" />
+        <path d="M50,50 C52,24 72,10 98,16 L98,50 C74,48 60,50 50,50 Z" fill="#EF4444" />
+        <path d="M50,50 C76,52 90,72 84,98 L50,98 C52,74 50,60 50,50 Z" fill="#EAB308" />
+        <path d="M50,50 C48,76 28,90 2,84 L2,50 C26,52 40,50 50,50 Z" fill="#22C55E" />
+        <path d="M50,50 C24,48 10,28 16,2 L50,2 C48,26 50,40 50,50 Z" fill="#3B82F6" />
+        <path d="M50,50 Q68,16 98,34 L98,2 L50,2 Z" fill="#EF4444" opacity="0.88" />
+        <path d="M50,50 Q84,68 66,98 L98,98 L98,50 Z" fill="#EAB308" opacity="0.88" />
+        <path d="M50,50 Q32,84 2,66 L2,98 L50,98 Z" fill="#22C55E" opacity="0.88" />
+        <path d="M50,50 Q16,32 34,2 L2,2 L2,50 Z" fill="#3B82F6" opacity="0.88" />
+        <circle cx="50" cy="50" r="13" fill="#181C26" stroke="#334155" stroke-width="2.5" />
+        <circle cx="50" cy="50" r="4" fill="#CBD5E1" />
+      </pattern>
+    </defs>
+  </svg>
+
+  <!-- ==================== LOBBY SCREEN ==================== -->
+  <div id="lobbyScreen" class="w-full h-full flex flex-col items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-[#181C26] border border-[#2C3446] rounded-2xl p-5 shadow-2xl space-y-5">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full bg-[#1E2432] border border-[#2C3446] text-xs font-semibold text-sky-300 tracking-wider uppercase">
+          <span>Tactile Tabletop Edition</span>
+        </div>
+        <h1 class="text-3xl font-black tracking-tight text-white flex items-center justify-center gap-2.5">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 100 100">
+            <polygon points="50,4 93,27 93,73 50,96 7,73 7,27" fill="url(#wildSpiralPattern)" stroke="#94A3B8" stroke-width="6" />
+          </svg>
+          <span>COLOR HEX</span>
+        </h1>
+        <p class="text-xs text-gray-400">Reserve-to-Grid Spatial Pattern &amp; Card Strategy</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="playerNameInput" class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Your Name</label>
+        <input id="playerNameInput" type="text" maxlength="14" placeholder="Enter your name..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white text-sm font-semibold focus:outline-none focus:border-sky-400" />
+      </div>
+
+      <!-- Mode Selector Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#10131A] rounded-xl border border-[#2C3446]">
+        <button type="button" id="tabSoloBtn" data-action="switch-lobby-tab" data-tab="solo"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-[#232938] text-sky-300 border border-sky-400/50">
+          Solo Bots
+        </button>
+        <button type="button" id="tabMultiBtn" data-action="switch-lobby-tab" data-tab="multi"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+          Online P2P
+        </button>
+        <button type="button" id="tabPassBtn" data-action="switch-lobby-tab" data-tab="pass"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+          Pass &amp; Play
+        </button>
+      </div>
+
+      <!-- SOLO BOTS PANEL -->
+      <div id="soloPanel" class="space-y-4">
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Opponent Count (Pool Auto-Scales)</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-action="select-bot-count" data-count="1"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center">
+              <div class="text-sm font-extrabold text-white">1 Bot</div>
+              <div class="text-[10px] text-sky-300 font-medium">2P • 84 Tiles</div>
+            </button>
+            <button type="button" data-action="select-bot-count" data-count="2"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">2 Bots</div>
+              <div class="text-[10px] text-gray-400 font-medium">3P • 168 Tiles</div>
+            </button>
+            <button type="button" data-action="select-bot-count" data-count="3"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">3 Bots</div>
+              <div class="text-[10px] text-gray-400 font-medium">4P • 168 Tiles</div>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" data-action="start-solo"
+          class="btn-tactile w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-gray-950 font-black text-sm uppercase tracking-wider shadow-lg">
+          Start Solo Match
+        </button>
+      </div>
+
+      <!-- ONLINE P2P PANEL -->
+      <div id="multiPanel" class="hidden space-y-4">
+        <div id="multiInitialControls" class="space-y-3">
+          <button type="button" data-action="host-p2p"
+            class="btn-tactile w-full py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-gray-950 font-black text-xs uppercase tracking-wider">
+            Host New Room
+          </button>
+
+          <div class="relative flex items-center py-1">
+            <div class="flex-grow border-t border-[#2C3446]"></div>
+            <span class="shrink mx-3 text-[11px] uppercase font-bold text-gray-500">Or Join Room</span>
+            <div class="flex-grow border-t border-[#2C3446]"></div>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="joinCodeInput" type="text" maxlength="4" placeholder="ABCD"
+              class="w-28 px-3 py-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-center font-mono text-base font-bold uppercase tracking-widest text-sky-300 focus:outline-none focus:border-sky-400" />
+            <button type="button" data-action="join-p2p"
+              class="btn-tactile flex-1 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs uppercase tracking-wider">
+              Join Room
+            </button>
+          </div>
+        </div>
+
+        <div id="peerRoomLobby" class="hidden space-y-3 bg-[#10131A] border border-[#2C3446] rounded-xl p-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Room Code</div>
+              <div id="displayRoomCode" class="font-mono text-2xl font-black tracking-widest text-sky-300">----</div>
+            </div>
+            <button type="button" data-action="copy-room-code"
+              class="btn-tactile px-3 py-2 rounded-lg bg-[#1E2432] border border-[#2C3446] text-xs font-bold text-gray-200 hover:border-sky-400">
+              Copy Code
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Connected Seats (2–4)</div>
+            <div id="lobbyPlayerList" class="space-y-1.5"></div>
+          </div>
+
+          <div id="hostStartControls" class="hidden pt-1 space-y-2">
+            <button type="button" id="startPeerGameBtn" data-action="start-p2p"
+              class="btn-tactile w-full py-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-gray-950 font-black text-xs uppercase tracking-wider">
+              Start P2P Game
+            </button>
+            <button type="button" data-action="leave-p2p"
+              class="w-full py-1.5 text-xs font-semibold text-gray-400 hover:text-red-400">
+              Cancel Room
+            </button>
+          </div>
+          <div id="guestWaitingMsg" class="hidden space-y-2 text-center pt-1">
+            <div class="text-xs text-sky-300 font-semibold">Connected! Waiting for Host (Seat 1) to start...</div>
+            <button type="button" data-action="leave-p2p"
+              class="w-full py-1 text-xs font-semibold text-gray-400 hover:text-red-400">
+              Leave Room
+            </button>
+          </div>
+        </div>
+
+        <div id="peerStatusText" class="text-center text-xs text-gray-400 min-h-[16px]"></div>
+      </div>
+
+      <!-- PASS & PLAY PANEL -->
+      <div id="passPanel" class="hidden space-y-4">
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Local Human Players (Same Device)</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-action="select-pass-count" data-count="2"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center">
+              <div class="text-sm font-extrabold text-white">2 Players</div>
+              <div class="text-[10px] text-sky-300 font-medium">84 Tiles</div>
+            </button>
+            <button type="button" data-action="select-pass-count" data-count="3"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">3 Players</div>
+              <div class="text-[10px] text-gray-400 font-medium">168 Tiles</div>
+            </button>
+            <button type="button" data-action="select-pass-count" data-count="4"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">4 Players</div>
+              <div class="text-[10px] text-gray-400 font-medium">168 Tiles</div>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" data-action="start-pass"
+          class="btn-tactile w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-gray-950 font-black text-sm uppercase tracking-wider shadow-lg">
+          Start Pass &amp; Play
+        </button>
+      </div>
+
+      <div class="pt-1 border-t border-[#2C3446] flex items-center justify-between text-xs text-gray-400">
+        <span>56-Card Deck • 37-Hex Grid</span>
+        <button type="button" data-action="open-rules" class="text-sky-300 font-bold hover:underline">How to Play (?)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN GAME SCREEN ==================== -->
+  <div id="gameScreen" class="hidden w-full h-full flex flex-col justify-between overflow-hidden">
+
+    <!-- 1. TOP HEADER BAR -->
+    <header class="shrink-0 bg-[#181C26] border-b border-[#2C3446] px-2.5 py-2 space-y-2 z-20">
+      <div class="flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button type="button" data-action="confirm-back-lobby"
+            class="btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-[10px] font-extrabold text-gray-300 hover:text-white shrink-0">
+            ← Lobby
+          </button>
+          <span class="font-black text-xs sm:text-sm tracking-tight text-white truncate">COLOR HEX</span>
+          <span id="roomBadge" class="hidden font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#10131A] border border-[#2C3446] text-sky-300 shrink-0"></span>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <div class="hidden sm:flex items-center gap-1.5 text-[11px] font-semibold text-gray-300 bg-[#10131A] px-2 py-1 rounded-lg border border-[#2C3446]">
+            <span>R<strong id="roundCountLabel" class="text-white">1</strong></span>
+            <span class="text-gray-600">|</span>
+            <span>Bag:<strong id="bagCountLabel" class="text-white">0</strong></span>
+            <span class="text-gray-600">|</span>
+            <span>Deck:<strong id="deckCountLabel" class="text-white">0</strong></span>
+          </div>
+          <button type="button" id="manualSyncBtn" data-action="sync-state"
+            class="hidden btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-sky-400/50 text-[11px] font-extrabold text-sky-300">
+            ↻ Sync
+          </button>
+          <div class="inline-flex rounded-lg bg-[#10131A] p-0.5 border border-[#2C3446]">
+            <button type="button" id="viewFocusBtn" data-action="set-view-mode" data-mode="focus"
+              class="px-2 py-1 rounded-md text-[11px] font-bold bg-[#232938] text-sky-300">
+              Focus
+            </button>
+            <button type="button" id="viewTableBtn" data-action="set-view-mode" data-mode="table"
+              class="px-2 py-1 rounded-md text-[11px] font-bold text-gray-400 hover:text-white">
+              Table
+            </button>
+          </div>
+          <button type="button" data-action="open-log"
+            class="btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-[11px] font-bold text-gray-300">
+            Log
+          </button>
+          <button type="button" data-action="open-rules"
+            class="btn-tactile w-7 h-7 rounded-lg bg-[#1E2432] border border-[#2C3446] text-xs font-black text-sky-300 flex items-center justify-center">
+            ?
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Bag/Deck Strip + Player Pills -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div class="sm:hidden shrink-0 flex items-center gap-1 text-[10px] font-mono font-bold text-gray-300 bg-[#10131A] px-2 py-1.5 rounded-xl border border-[#2C3446]">
+          <span>R<strong id="roundCountLabelMobile" class="text-white">1</strong></span>
+          <span class="text-gray-600">•</span>
+          <span>Bag:<strong id="bagCountLabelMobile" class="text-white">0</strong></span>
+          <span class="text-gray-600">•</span>
+          <span>Deck:<strong id="deckCountLabelMobile" class="text-white">0</strong></span>
+        </div>
+        <div id="playerPillsBar" class="flex items-center gap-1.5"></div>
+      </div>
+    </header>
+
+    <!-- Status / Turn Banner / Modifiers / Inspecting Banner -->
+    <div id="statusBannerArea" class="shrink-0 px-2.5 pt-1.5 space-y-1 z-10">
+      <div id="turnStatusBar" class="px-3 py-1 rounded-lg border text-center text-xs font-black uppercase tracking-wider bg-emerald-500/20 border-emerald-400/60 text-emerald-200">
+        YOUR TURN
+      </div>
+
+      <div id="finalRoundBanner" class="hidden px-3 py-1 rounded-lg bg-red-500/20 border border-red-400/60 text-center text-xs font-extrabold text-red-200 uppercase tracking-wider">
+        Final Round — Last Turns!
+      </div>
+      <div id="activeModifiersBar" class="hidden flex flex-wrap items-center justify-center gap-1.5"></div>
+      <div id="inspectingBanner" class="hidden flex items-center justify-between px-3 py-1.5 rounded-xl bg-blue-500/20 border border-blue-400/60 text-xs">
+        <span class="font-semibold text-blue-200">Viewing <strong id="inspectingPlayerName">Opponent</strong>'s Board</span>
+        <button type="button" data-action="back-to-active-board" class="px-2.5 py-0.5 rounded-lg bg-sky-400 text-gray-950 font-extrabold text-[11px]">
+          Back to Active Board
+        </button>
+      </div>
+      <div id="interactivePromptBanner" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-xs">
+        <span id="interactivePromptText" class="font-bold text-sky-200"></span>
+        <button type="button" data-action="cancel-interactive" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-gray-200 font-bold text-[11px]">
+          Cancel
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. CENTER STAGE -->
+    <main class="flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5 flex flex-col justify-between gap-2">
+
+      <!-- FOCUS VIEW -->
+      <div id="focusViewContainer" class="flex-1 min-h-0 flex flex-col items-center justify-between gap-2">
+        <div class="relative w-full flex-1 min-h-[200px] max-h-[370px] flex items-center justify-center">
+          <svg id="main-board-svg" viewBox="-165 -150 330 300" class="w-full h-full max-w-[355px] select-none"></svg>
+        </div>
+
+        <!-- Viewed Player's Display Cards -->
+        <div class="w-full max-w-lg shrink-0 space-y-1">
+          <div class="flex items-center justify-between px-1">
+            <span id="displayOwnerLabel" class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Display Cards</span>
+            <button type="button" id="lastLogTicker" data-action="open-log" class="text-[11px] text-gray-400 truncate max-w-[65%] hover:text-sky-300 text-right"></button>
+          </div>
+          <div id="focusDisplayCards" class="grid grid-cols-3 gap-2

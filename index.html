@@ -1,0 +1,3597 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Color Hex — Tactile Tabletop Strategy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #10131A;
+      --bg-panel: #181C26;
+      --bg-slot: #1E2432;
+      --border-subtle: #2C3446;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: #F3F4F6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #10131A;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    /* Unified Flat 2D Hit-Testing: Zero swallowed taps */
+    button,
+    [data-action] {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button *,
+    [data-action] *,
+    #ghost-layer,
+    #ghost-layer * {
+      pointer-events: none;
+    }
+
+    #main-board-svg.interactive-board {
+      touch-action: none;
+    }
+
+    .btn-tactile {
+      transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .btn-tactile:active:not(:disabled) {
+      opacity: 0.8;
+    }
+    .btn-tactile:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .game-card {
+      background: #1C212E;
+      border: 1.5px solid #323B4F;
+      border-radius: 12px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .game-card.selected {
+      border-color: #38BDF8;
+      background: #22293A;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
+    }
+    .game-card.action-card {
+      border-color: #6366F1;
+      background: linear-gradient(180deg, #22243B 0%, #191D2B 100%);
+    }
+    .game-card.action-card.selected {
+      border-color: #A5B4FC;
+      box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.35);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: toastIn 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- ==================== GLOBAL SVG DEFS (GENTLE 4-COLOR SPIRAL WILD) ==================== -->
+  <svg width="0" height="0" class="hidden" aria-hidden="true">
+    <defs>
+      <pattern id="wildSpiralPattern" patternUnits="objectBoundingBox" width="1" height="1" viewBox="0 0 100 100">
+        <rect width="100" height="100" fill="#181C26" />
+        <path d="M50,50 C52,24 72,10 98,16 L98,50 C74,48 60,50 50,50 Z" fill="#EF4444" />
+        <path d="M50,50 C76,52 90,72 84,98 L50,98 C52,74 50,60 50,50 Z" fill="#EAB308" />
+        <path d="M50,50 C48,76 28,90 2,84 L2,50 C26,52 40,50 50,50 Z" fill="#22C55E" />
+        <path d="M50,50 C24,48 10,28 16,2 L50,2 C48,26 50,40 50,50 Z" fill="#3B82F6" />
+        <path d="M50,50 Q68,16 98,34 L98,2 L50,2 Z" fill="#EF4444" opacity="0.88" />
+        <path d="M50,50 Q84,68 66,98 L98,98 L98,50 Z" fill="#EAB308" opacity="0.88" />
+        <path d="M50,50 Q32,84 2,66 L2,98 L50,98 Z" fill="#22C55E" opacity="0.88" />
+        <path d="M50,50 Q16,32 34,2 L2,2 L2,50 Z" fill="#3B82F6" opacity="0.88" />
+        <circle cx="50" cy="50" r="13" fill="#181C26" stroke="#334155" stroke-width="2.5" />
+        <circle cx="50" cy="50" r="4" fill="#CBD5E1" />
+      </pattern>
+    </defs>
+  </svg>
+
+  <!-- ==================== LOBBY SCREEN ==================== -->
+  <div id="lobbyScreen" class="w-full h-full flex flex-col items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-[#181C26] border border-[#2C3446] rounded-2xl p-5 shadow-2xl space-y-5">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center justify-center gap-2 px-3 py-1 rounded-full bg-[#1E2432] border border-[#2C3446] text-xs font-semibold text-sky-300 tracking-wider uppercase">
+          <span>Tactile Tabletop Edition</span>
+        </div>
+        <h1 class="text-3xl font-black tracking-tight text-white flex items-center justify-center gap-2.5">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 100 100">
+            <polygon points="50,4 93,27 93,73 50,96 7,73 7,27" fill="url(#wildSpiralPattern)" stroke="#94A3B8" stroke-width="6" />
+          </svg>
+          <span>COLOR HEX</span>
+        </h1>
+        <p class="text-xs text-gray-400">Reserve-to-Grid Spatial Pattern &amp; Card Strategy</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="playerNameInput" class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Your Name</label>
+        <input id="playerNameInput" type="text" maxlength="14" placeholder="Enter your name..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white text-sm font-semibold focus:outline-none focus:border-sky-400" />
+      </div>
+
+      <!-- Mode Selector Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-[#10131A] rounded-xl border border-[#2C3446]">
+        <button type="button" id="tabSoloBtn" data-action="switch-lobby-tab" data-tab="solo"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-[#232938] text-sky-300 border border-sky-400/50">
+          Solo Bots
+        </button>
+        <button type="button" id="tabMultiBtn" data-action="switch-lobby-tab" data-tab="multi"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+          Online P2P
+        </button>
+        <button type="button" id="tabPassBtn" data-action="switch-lobby-tab" data-tab="pass"
+          class="py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+          Pass &amp; Play
+        </button>
+      </div>
+
+      <!-- SOLO BOTS PANEL -->
+      <div id="soloPanel" class="space-y-4">
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Opponent Count (Pool Auto-Scales)</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-action="select-bot-count" data-count="1"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center">
+              <div class="text-sm font-extrabold text-white">1 Bot</div>
+              <div class="text-[10px] text-sky-300 font-medium">2P • 84 Tiles</div>
+            </button>
+            <button type="button" data-action="select-bot-count" data-count="2"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">2 Bots</div>
+              <div class="text-[10px] text-gray-400 font-medium">3P • 168 Tiles</div>
+            </button>
+            <button type="button" data-action="select-bot-count" data-count="3"
+              class="bot-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">3 Bots</div>
+              <div class="text-[10px] text-gray-400 font-medium">4P • 168 Tiles</div>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" data-action="start-solo"
+          class="btn-tactile w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-gray-950 font-black text-sm uppercase tracking-wider shadow-lg">
+          Start Solo Match
+        </button>
+      </div>
+
+      <!-- ONLINE P2P PANEL -->
+      <div id="multiPanel" class="hidden space-y-4">
+        <div id="multiInitialControls" class="space-y-3">
+          <button type="button" data-action="host-p2p"
+            class="btn-tactile w-full py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-gray-950 font-black text-xs uppercase tracking-wider">
+            Host New Room
+          </button>
+
+          <div class="relative flex items-center py-1">
+            <div class="flex-grow border-t border-[#2C3446]"></div>
+            <span class="shrink mx-3 text-[11px] uppercase font-bold text-gray-500">Or Join Room</span>
+            <div class="flex-grow border-t border-[#2C3446]"></div>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="joinCodeInput" type="text" maxlength="4" placeholder="ABCD"
+              class="w-28 px-3 py-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-center font-mono text-base font-bold uppercase tracking-widest text-sky-300 focus:outline-none focus:border-sky-400" />
+            <button type="button" data-action="join-p2p"
+              class="btn-tactile flex-1 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs uppercase tracking-wider">
+              Join Room
+            </button>
+          </div>
+        </div>
+
+        <div id="peerRoomLobby" class="hidden space-y-3 bg-[#10131A] border border-[#2C3446] rounded-xl p-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-gray-400 font-bold">Room Code</div>
+              <div id="displayRoomCode" class="font-mono text-2xl font-black tracking-widest text-sky-300">----</div>
+            </div>
+            <button type="button" data-action="copy-room-code"
+              class="btn-tactile px-3 py-2 rounded-lg bg-[#1E2432] border border-[#2C3446] text-xs font-bold text-gray-200 hover:border-sky-400">
+              Copy Code
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Connected Seats (2–4)</div>
+            <div id="lobbyPlayerList" class="space-y-1.5"></div>
+          </div>
+
+          <div id="hostStartControls" class="hidden pt-1 space-y-2">
+            <button type="button" id="startPeerGameBtn" data-action="start-p2p"
+              class="btn-tactile w-full py-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-gray-950 font-black text-xs uppercase tracking-wider">
+              Start P2P Game
+            </button>
+            <button type="button" data-action="leave-p2p"
+              class="w-full py-1.5 text-xs font-semibold text-gray-400 hover:text-red-400">
+              Cancel Room
+            </button>
+          </div>
+          <div id="guestWaitingMsg" class="hidden space-y-2 text-center pt-1">
+            <div class="text-xs text-sky-300 font-semibold">Connected! Waiting for Host (Seat 1) to start...</div>
+            <button type="button" data-action="leave-p2p"
+              class="w-full py-1 text-xs font-semibold text-gray-400 hover:text-red-400">
+              Leave Room
+            </button>
+          </div>
+        </div>
+
+        <div id="peerStatusText" class="text-center text-xs text-gray-400 min-h-[16px]"></div>
+      </div>
+
+      <!-- PASS & PLAY PANEL -->
+      <div id="passPanel" class="hidden space-y-4">
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400">Local Human Players (Same Device)</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-action="select-pass-count" data-count="2"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center">
+              <div class="text-sm font-extrabold text-white">2 Players</div>
+              <div class="text-[10px] text-sky-300 font-medium">84 Tiles</div>
+            </button>
+            <button type="button" data-action="select-pass-count" data-count="3"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">3 Players</div>
+              <div class="text-[10px] text-gray-400 font-medium">168 Tiles</div>
+            </button>
+            <button type="button" data-action="select-pass-count" data-count="4"
+              class="pass-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center">
+              <div class="text-sm font-extrabold text-white">4 Players</div>
+              <div class="text-[10px] text-gray-400 font-medium">168 Tiles</div>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" data-action="start-pass"
+          class="btn-tactile w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-gray-950 font-black text-sm uppercase tracking-wider shadow-lg">
+          Start Pass &amp; Play
+        </button>
+      </div>
+
+      <div class="pt-1 border-t border-[#2C3446] flex items-center justify-between text-xs text-gray-400">
+        <span>56-Card Deck • 37-Hex Grid</span>
+        <button type="button" data-action="open-rules" class="text-sky-300 font-bold hover:underline">How to Play (?)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN GAME SCREEN ==================== -->
+  <div id="gameScreen" class="hidden w-full h-full flex flex-col justify-between overflow-hidden">
+
+    <!-- 1. TOP HEADER BAR -->
+    <header class="shrink-0 bg-[#181C26] border-b border-[#2C3446] px-2.5 py-2 space-y-2 z-20">
+      <div class="flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button type="button" data-action="confirm-back-lobby"
+            class="btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-[10px] font-extrabold text-gray-300 hover:text-white shrink-0">
+            ← Lobby
+          </button>
+          <span class="font-black text-xs sm:text-sm tracking-tight text-white truncate">COLOR HEX</span>
+          <span id="roomBadge" class="hidden font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#10131A] border border-[#2C3446] text-sky-300 shrink-0"></span>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <div class="hidden sm:flex items-center gap-1.5 text-[11px] font-semibold text-gray-300 bg-[#10131A] px-2 py-1 rounded-lg border border-[#2C3446]">
+            <span>R<strong id="roundCountLabel" class="text-white">1</strong></span>
+            <span class="text-gray-600">|</span>
+            <span>Bag:<strong id="bagCountLabel" class="text-white">0</strong></span>
+            <span class="text-gray-600">|</span>
+            <span>Deck:<strong id="deckCountLabel" class="text-white">0</strong></span>
+          </div>
+          <button type="button" id="manualSyncBtn" data-action="sync-state"
+            class="hidden btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-sky-400/50 text-[11px] font-extrabold text-sky-300">
+            ↻ Sync
+          </button>
+          <div class="inline-flex rounded-lg bg-[#10131A] p-0.5 border border-[#2C3446]">
+            <button type="button" id="viewFocusBtn" data-action="set-view-mode" data-mode="focus"
+              class="px-2 py-1 rounded-md text-[11px] font-bold bg-[#232938] text-sky-300">
+              Focus
+            </button>
+            <button type="button" id="viewTableBtn" data-action="set-view-mode" data-mode="table"
+              class="px-2 py-1 rounded-md text-[11px] font-bold text-gray-400 hover:text-white">
+              Table
+            </button>
+          </div>
+          <button type="button" data-action="open-log"
+            class="btn-tactile px-2 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-[11px] font-bold text-gray-300">
+            Log
+          </button>
+          <button type="button" data-action="open-rules"
+            class="btn-tactile w-7 h-7 rounded-lg bg-[#1E2432] border border-[#2C3446] text-xs font-black text-sky-300 flex items-center justify-center">
+            ?
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Bag/Deck Strip + Player Pills -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div class="sm:hidden shrink-0 flex items-center gap-1 text-[10px] font-mono font-bold text-gray-300 bg-[#10131A] px-2 py-1.5 rounded-xl border border-[#2C3446]">
+          <span>R<strong id="roundCountLabelMobile" class="text-white">1</strong></span>
+          <span class="text-gray-600">•</span>
+          <span>Bag:<strong id="bagCountLabelMobile" class="text-white">0</strong></span>
+          <span class="text-gray-600">•</span>
+          <span>Deck:<strong id="deckCountLabelMobile" class="text-white">0</strong></span>
+        </div>
+        <div id="playerPillsBar" class="flex items-center gap-1.5"></div>
+      </div>
+    </header>
+
+    <!-- Status / Turn Banner / Modifiers / Inspecting Banner -->
+    <div id="statusBannerArea" class="shrink-0 px-2.5 pt-1.5 space-y-1 z-10">
+      <div id="turnStatusBar" class="px-3 py-1 rounded-lg border text-center text-xs font-black uppercase tracking-wider bg-emerald-500/20 border-emerald-400/60 text-emerald-200">
+        YOUR TURN
+      </div>
+
+      <div id="finalRoundBanner" class="hidden px-3 py-1 rounded-lg bg-red-500/20 border border-red-400/60 text-center text-xs font-extrabold text-red-200 uppercase tracking-wider">
+        Final Round — Last Turns!
+      </div>
+      <div id="activeModifiersBar" class="hidden flex flex-wrap items-center justify-center gap-1.5"></div>
+      <div id="inspectingBanner" class="hidden flex items-center justify-between px-3 py-1.5 rounded-xl bg-blue-500/20 border border-blue-400/60 text-xs">
+        <span class="font-semibold text-blue-200">Viewing <strong id="inspectingPlayerName">Opponent</strong>'s Board</span>
+        <button type="button" data-action="back-to-active-board" class="px-2.5 py-0.5 rounded-lg bg-sky-400 text-gray-950 font-extrabold text-[11px]">
+          Back to Active Board
+        </button>
+      </div>
+      <div id="interactivePromptBanner" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-xs">
+        <span id="interactivePromptText" class="font-bold text-sky-200"></span>
+        <button type="button" data-action="cancel-interactive" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#1E2432] border border-[#2C3446] text-gray-200 font-bold text-[11px]">
+          Cancel
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. CENTER STAGE -->
+    <main class="flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5 flex flex-col justify-between gap-2">
+
+      <!-- FOCUS VIEW -->
+      <div id="focusViewContainer" class="flex-1 min-h-0 flex flex-col items-center justify-between gap-2">
+        <div class="relative w-full flex-1 min-h-[200px] max-h-[370px] flex items-center justify-center">
+          <svg id="main-board-svg" viewBox="-165 -150 330 300" class="w-full h-full max-w-[355px] select-none"></svg>
+        </div>
+
+        <!-- Viewed Player's Display Cards -->
+        <div class="w-full max-w-lg shrink-0 space-y-1">
+          <div class="flex items-center justify-between px-1">
+            <span id="displayOwnerLabel" class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Display Cards</span>
+            <button type="button" id="lastLogTicker" data-action="open-log" class="text-[11px] text-gray-400 truncate max-w-[65%] hover:text-sky-300 text-right"></button>
+          </div>
+          <div id="focusDisplayCards" class="grid grid-cols-3 gap-2"></div>
+        </div>
+      </div>
+
+      <!-- TABLE VIEW -->
+      <div id="tableViewContainer" class="hidden flex-1 min-h-0 overflow-y-auto">
+        <div id="tableBoardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pb-2"></div>
+      </div>
+
+    </main>
+
+    <!-- 3. PINNED BOTTOM TABLEAU DOCK -->
+    <footer class="shrink-0 bg-[#181C26] border-t border-[#2C3446] px-2.5 py-2 space-y-2 z-20">
+      <!-- Pattern Placement Controls -->
+      <div id="placementControlsBar" class="hidden bg-[#10131A] border border-sky-400/70 rounded-xl p-2 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="selectedPatternLabel" class="text-xs font-extrabold text-sky-300 truncate">Pattern Selected</div>
+          <div id="placementHintText" class="text-[10.5px] text-gray-300 truncate">Tap or drag any hex on your board</div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-action="rotate-pattern" data-dir="-1"
+            class="btn-tactile px-2 py-1.5 rounded-lg bg-[#232938] border border-[#3B465E] text-[11px] font-extrabold text-white">
+            ↺ -60°
+          </button>
+          <button type="button" data-action="rotate-pattern" data-dir="1"
+            class="btn-tactile px-2 py-1.5 rounded-lg bg-[#232938] border border-[#3B465E] text-[11px] font-extrabold text-white">
+            ↻ +60°
+          </button>
+          <button type="button" id="confirmPlaceBtn" data-action="confirm-placement" disabled
+            class="btn-tactile px-2.5 py-1.5 rounded-lg bg-emerald-400 text-gray-950 text-[11px] font-black">
+            Confirm Place
+          </button>
+          <button type="button" data-action="cancel-placement"
+            class="btn-tactile px-2 py-1.5 rounded-lg bg-[#1E2432] border border-[#2C3446] text-[11px] font-bold text-gray-300">
+            Cancel
+          </button>
+        </div>
+      </div>
+
+      <!-- Top Row: Tableau Title + Total Counter + 2→1 Trade + End Turn -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <span id="tableauOwnerTitle" class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">Tableau</span>
+          <span id="myTableauCount" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[#10131A] text-sky-300 border border-[#2C3446]">Total: 0</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="tradeBtn" data-action="open-trade" disabled
+            class="btn-tactile px-2.5 py-1.5 rounded-lg bg-[#232938] border border-[#3B465E] text-[11px] font-extrabold text-sky-300">
+            2→1 Trade
+          </button>
+          <button type="button" id="endTurnBtn" data-action="end-turn" disabled
+            class="btn-tactile px-3 py-1.5 rounded-lg bg-sky-400 text-gray-950 text-[11px] font-black uppercase tracking-wider">
+            End Turn (Refill to 3)
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 Fixed Per-Color Slots (RED, YELLOW, GREEN, BLUE, WILD) -->
+      <div id="myTableauTokens" class="grid grid-cols-5 gap-1.5"></div>
+    </footer>
+
+  </div>
+
+  <!-- ==================== MODAL OVERLAY ==================== -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+    <div id="modalContent" class="w-full max-w-md bg-[#181C26] border border-[#2C3446] rounded-2xl p-4 shadow-2xl max-h-[88dvh] overflow-y-auto space-y-4"></div>
+  </div>
+
+  <!-- Floating Toast Container -->
+  <div id="toastContainer" class="fixed top-14 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-1.5 w-full max-w-sm px-3"></div>
+
+  <script>
+    /* ============================================================================
+       COLOR HEX — COMPLETE ROCK-SOLID SINGLE-FILE GAME ENGINE
+       ============================================================================ */
+
+    // ---------- 1. STRICT 4 COLORS + WILD & 37-HEX AXIAL GEOMETRY ----------
+    const HEX_SIZE = 21;
+    const BOARD_RADIUS = 3; // 37 hexes total (max(|q|, |r|, |q+r|) <= 3)
+
+    const COLOR_META = {
+      R: { key: 'red',    name: 'Red',    fill: '#EF4444', stroke: '#991B1B', text: 'text-red-400',     bg: 'bg-red-500' },
+      Y: { key: 'yellow', name: 'Yellow', fill: '#EAB308', stroke: '#854D0E', text: 'text-yellow-400',  bg: 'bg-yellow-500' },
+      G: { key: 'green',  name: 'Green',  fill: '#22C55E', stroke: '#166534', text: 'text-emerald-400', bg: 'bg-emerald-500' },
+      B: { key: 'blue',   name: 'Blue',   fill: '#3B82F6', stroke: '#1E40AF', text: 'text-blue-400',    bg: 'bg-blue-500' },
+      W: { key: 'wild',   name: 'Wild',   fill: 'url(#wildSpiralPattern)', stroke: '#64748B', text: 'text-gray-200', bg: 'bg-gradient-to-tr from-red-500 via-yellow-400 to-blue-500' }
+    };
+
+    const ALL_BOARD_HEXES = [];
+    const BOARD_HEX_SET = new Set();
+    for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
+      const r1 = Math.max(-BOARD_RADIUS, -q - BOARD_RADIUS);
+      const r2 = Math.min(BOARD_RADIUS, -q + BOARD_RADIUS);
+      for (let r = r1; r <= r2; r++) {
+        ALL_BOARD_HEXES.push({ q, r });
+        BOARD_HEX_SET.add(`${q},${r}`);
+      }
+    }
+
+    function hexKey(q, r) {
+      return `${q},${r}`;
+    }
+
+    function isOuterEdgeHex(q, r) {
+      const s = -q - r;
+      return Math.max(Math.abs(q), Math.abs(r), Math.abs(s)) === BOARD_RADIUS;
+    }
+
+    function axialToPixel(q, r, size = HEX_SIZE) {
+      const x = size * (1.5 * q);
+      const y = size * (Math.sqrt(3) * (r + q / 2));
+      return { x, y };
+    }
+
+    function pixelToAxial(x, y, size = HEX_SIZE) {
+      const fracQ = ((2 / 3) * x) / size;
+      const fracR = ((-1 / 3) * x + (Math.sqrt(3) / 3) * y) / size;
+      const fracS = -fracQ - fracR;
+
+      let rq = Math.round(fracQ);
+      let rr = Math.round(fracR);
+      let rs = Math.round(fracS);
+
+      const qDiff = Math.abs(rq - fracQ);
+      const rDiff = Math.abs(rr - fracR);
+      const sDiff = Math.abs(rs - fracS);
+
+      if (qDiff > rDiff && qDiff > sDiff) {
+        rq = -rr - rs;
+      } else if (rDiff > sDiff) {
+        rr = -rq - rs;
+      }
+
+      if (BOARD_HEX_SET.has(hexKey(rq, rr))) {
+        return { q: rq, r: rr };
+      }
+      return null;
+    }
+
+    function hexPolygonPoints(cx, cy, size = HEX_SIZE) {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const angleRad = (Math.PI / 180) * (60 * i);
+        const px = cx + size * Math.cos(angleRad);
+        const py = cy + size * Math.sin(angleRad);
+        pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+      }
+      return pts.join(' ');
+    }
+
+    // Rotate axial coordinate clockwise by 60 degrees `steps` times (NO mirroring)
+    function rotateAxial(q, r, steps) {
+      let cq = q;
+      let cr = r;
+      const norm = ((steps % 6) + 6) % 6;
+      for (let i = 0; i < norm; i++) {
+        const nq = -cr;
+        const nr = cq + cr;
+        cq = nq;
+        cr = nr;
+      }
+      return { q: cq, r: cr };
+    }
+
+    function rotatePatternCells(cells, rotationSteps) {
+      return cells.map(cell => {
+        const rot = rotateAxial(cell.q, cell.r, rotationSteps);
+        return { q: rot.q, r: rot.r, color: cell.color };
+      });
+    }
+
+    // ---------- 2. COMPLETE 56-CARD DECK MANIFEST ----------
+    function buildFullDeckManifest() {
+      const cards = [];
+      let uid = 1;
+
+      const addPattern = (name, cells) => {
+        cards.push({
+          uid: `card_${uid++}`,
+          type: 'pattern',
+          name,
+          points: cells.length,
+          cells
+        });
+      };
+
+      // --- 33 PATTERN CARDS ---
+      // 2-Hex (4 cards, 2 pts each)
+      addPattern('Domino Pair', [{ q: 0, r: 0, color: 'Y' }, { q: 1, r: 0, color: 'G' }]);
+      addPattern('Domino Pair', [{ q: 0, r: 0, color: 'R' }, { q: 1, r: 0, color: 'R' }]);
+      addPattern('Domino Pair', [{ q: 0, r: 0, color: 'R' }, { q: 1, r: 0, color: 'G' }]);
+      addPattern('Domino Pair', [{ q: 0, r: 0, color: 'B' }, { q: 1, r: 0, color: 'R' }]);
+
+      // 3-Hex Straight Lines (3 cards, 3 pts each)
+      addPattern('Straight Trio', [{ q: 0, r: -1, color: 'G' }, { q: 0, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'R' }]);
+      addPattern('Straight Trio', [{ q: 0, r: -1, color: 'R' }, { q: 0, r: 0, color: 'G' }, { q: 0, r: 1, color: 'R' }]);
+      addPattern('Straight Trio', [{ q: 0, r: -1, color: 'G' }, { q: 0, r: 0, color: 'B' }, { q: 0, r: 1, color: 'B' }]);
+
+      // 3-Hex Tight Triangles (3 cards, 3 pts each)
+      addPattern('Clover Trio', [{ q: 0, r: 0, color: 'R' }, { q: 1, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'B' }]);
+      addPattern('Clover Trio', [{ q: 0, r: 0, color: 'G' }, { q: 1, r: 0, color: 'R' }, { q: 0, r: 1, color: 'Y' }]);
+      addPattern('Clover Trio', [{ q: 0, r: 0, color: 'B' }, { q: 1, r: 0, color: 'G' }, { q: 0, r: 1, color: 'R' }]);
+
+      // 3-Hex Open V-Bends (4 cards, 3 pts each)
+      addPattern('Chevron Bend', [{ q: 0, r: -1, color: 'Y' }, { q: 0, r: 0, color: 'B' }, { q: 1, r: 0, color: 'Y' }]);
+      addPattern('Chevron Bend', [{ q: 0, r: -1, color: 'B' }, { q: 0, r: 0, color: 'R' }, { q: 1, r: 0, color: 'B' }]);
+      addPattern('Chevron Bend', [{ q: 0, r: -1, color: 'R' }, { q: 0, r: 0, color: 'G' }, { q: 1, r: 0, color: 'R' }]);
+      addPattern('Chevron Bend', [{ q: 0, r: -1, color: 'B' }, { q: 0, r: 0, color: 'Y' }, { q: 1, r: 0, color: 'G' }]);
+
+      // 4-Hex Tight Diamonds (2 cards, 4 pts each)
+      addPattern('Acrylic Diamond', [{ q: 0, r: 0, color: 'R' }, { q: 1, r: 0, color: 'B' }, { q: 0, r: 1, color: 'Y' }, { q: 1, r: 1, color: 'G' }]);
+      addPattern('Acrylic Diamond', [{ q: 0, r: 0, color: 'Y' }, { q: 1, r: 0, color: 'G' }, { q: 0, r: 1, color: 'B' }, { q: 1, r: 1, color: 'R' }]);
+
+      // 4-Hex Straight Lines (2 cards, 4 pts each)
+      addPattern('Quad Column', [{ q: 0, r: -1, color: 'B' }, { q: 0, r: 0, color: 'G' }, { q: 0, r: 1, color: 'B' }, { q: 0, r: 2, color: 'G' }]);
+      addPattern('Quad Column', [{ q: 0, r: -1, color: 'Y' }, { q: 0, r: 0, color: 'R' }, { q: 0, r: 1, color: 'R' }, { q: 0, r: 2, color: 'Y' }]);
+
+      // 4-Hex Mirrored J/L Hooks (2 cards, 4 pts each)
+      addPattern('Left Hook',  [{ q: 0, r: -1, color: 'G' }, { q: 0, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'B' }, { q: -1, r: 2, color: 'R' }]);
+      addPattern('Right Hook', [{ q: 0, r: -1, color: 'R' }, { q: 0, r: 0, color: 'B' }, { q: 0, r: 1, color: 'G' }, { q: 1, r: 1, color: 'Y' }]);
+
+      // 4-Hex C-Arcs (2 cards, 4 pts each)
+      addPattern('Crescent Arc', [{ q: 0, r: -1, color: 'B' }, { q: -1, r: 0, color: 'G' }, { q: -1, r: 1, color: 'G' }, { q: 0, r: 1, color: 'G' }]);
+      addPattern('Crescent Arc', [{ q: 0, r: -1, color: 'R' }, { q: -1, r: 0, color: 'Y' }, { q: -1, r: 1, color: 'Y' }, { q: 0, r: 1, color: 'Y' }]);
+
+      // 5-Hex Mirrored Tight Clusters (2 cards, 5 pts each)
+      addPattern('Left Cluster',  [{ q: 0, r: -1, color: 'R' }, { q: 0, r: 0, color: 'G' }, { q: 0, r: 1, color: 'B' }, { q: -1, r: 0, color: 'Y' }, { q: -1, r: 1, color: 'R' }]);
+      addPattern('Right Cluster', [{ q: 0, r: -1, color: 'B' }, { q: 0, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'R' }, { q: 1, r: -1, color: 'G' }, { q: 1, r: 0, color: 'B' }]);
+
+      // 5-Hex Wide V-Wings (2 cards, 5 pts each)
+      addPattern('Wide V-Wing', [{ q: -2, r: 0, color: 'Y' }, { q: -1, r: 0, color: 'G' }, { q: 0, r: 0, color: 'R' }, { q: 1, r: -1, color: 'G' }, { q: 2, r: -2, color: 'Y' }]);
+      addPattern('Wide V-Wing', [{ q: -2, r: 0, color: 'R' }, { q: -1, r: 0, color: 'B' }, { q: 0, r: 0, color: 'B' }, { q: 1, r: -1, color: 'B' }, { q: 2, r: -2, color: 'R' }]);
+
+      // 5-Hex Cane / P-Hooks (2 cards, 5 pts each)
+      addPattern('Cane Hook', [{ q: -1, r: 0, color: 'R' }, { q: 0, r: -1, color: 'B' }, { q: 0, r: 0, color: 'B' }, { q: 0, r: 1, color: 'B' }, { q: 0, r: 2, color: 'G' }]);
+      addPattern('Cane Hook', [{ q: -1, r: 0, color: 'G' }, { q: 0, r: -1, color: 'Y' }, { q: 0, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'Y' }, { q: 0, r: 2, color: 'B' }]);
+
+      // 6-Hex Shapes (4 cards, 6 pts each)
+      addPattern('Hex Bowtie', [
+        { q: -1, r: -1, color: 'B' }, { q: -1, r: 0, color: 'B' }, { q: 0, r: 0, color: 'G' },
+        { q: 1, r: 0, color: 'G' }, { q: 2, r: -1, color: 'Y' }, { q: 2, r: 0, color: 'Y' }
+      ]);
+      addPattern('Diagonal Snake', [
+        { q: -1, r: 1, color: 'Y' }, { q: 0, r: 0, color: 'Y' }, { q: 0, r: 1, color: 'R' },
+        { q: 1, r: -1, color: 'G' }, { q: 1, r: 0, color: 'R' }, { q: 2, r: -1, color: 'B' }
+      ]);
+      addPattern('Tall S-Curve', [
+        { q: -1, r: 2, color: 'R' }, { q: 0, r: 1, color: 'R' }, { q: 0, r: 0, color: 'B' },
+        { q: 0, r: -1, color: 'Y' }, { q: 1, r: -2, color: 'R' }, { q: 1, r: -1, color: 'R' }
+      ]);
+      addPattern('Plus Cluster', [
+        { q: -1, r: 0, color: 'Y' }, { q: 0, r: -1, color: 'G' }, { q: 0, r: 0, color: 'G' },
+        { q: 0, r: 1, color: 'G' }, { q: 0, r: 2, color: 'G' }, { q: 1, r: 0, color: 'B' }
+      ]);
+
+      // 7-Hex Shapes (3 cards, 7 pts each)
+      addPattern('Double Diamond', [
+        { q: -2, r: 0, color: 'Y' }, { q: -1, r: -1, color: 'G' }, { q: -1, r: 0, color: 'G' },
+        { q: 0, r: 0, color: 'B' }, { q: 1, r: 0, color: 'G' }, { q: 1, r: 1, color: 'G' }, { q: 2, r: 0, color: 'Y' }
+      ]);
+      addPattern('C-Claw', [
+        { q: 0, r: -1, color: 'R' }, { q: 0, r: 0, color: 'B' }, { q: 0, r: 1, color: 'B' },
+        { q: 1, r: -2, color: 'Y' }, { q: 2, r: -2, color: 'G' }, { q: 1, r: 1, color: 'Y' }, { q: 2, r: 1, color: 'G' }
+      ]);
+      addPattern('Deep U-Cradle', [
+        { q: -2, r: -1, color: 'G' }, { q: -2, r: 0, color: 'R' }, { q: -1, r: 0, color: 'R' },
+        { q: 0, r: 0, color: 'Y' }, { q: 1, r: -1, color: 'R' }, { q: 2, r: -2, color: 'R' }, { q: 2, r: -3, color: 'G' }
+      ]);
+
+      // 8-Hex Centerpiece (1 card, 8 pts — LOCKED EXACT COLORS: 6 Red petals, 1 Yellow center, 1 Green bottom-left stem)
+      addPattern('The Flower', [
+        { q: 0, r: 0, color: 'Y' },
+        { q: 0, r: -1, color: 'R' }, { q: 1, r: -1, color: 'R' }, { q: 1, r: 0, color: 'R' },
+        { q: 0, r: 1, color: 'R' }, { q: -1, r: 1, color: 'R' }, { q: -1, r: 0, color: 'R' },
+        { q: -2, r: 2, color: 'G' }
+      ]);
+
+      // --- 11 HELD ACTION CARDS ---
+      const actions = [
+        { key: 'double_draft',  name: 'Double Draft',  desc: 'Draw 2 tokens from bag; keep 1 and return the other.' },
+        { key: 'sabotage_drop', name: 'Sabotage Drop', desc: 'Draw 2 random tokens and place them onto empty spaces on an opponent\'s grid.' },
+        { key: 'color_block',   name: 'Color Block',   desc: 'Choose a color; opponents cannot complete patterns with that color until your next turn.' },
+        { key: 'color_echo',    name: 'Color Echo',    desc: 'Declare a color; 1 required hex on your next pattern this turn may use that color.' },
+        { key: 'display_swap',  name: 'Display Swap',  desc: 'Swap 1 card from your display with 1 face-up card from an opponent\'s display.' },
+        { key: 'grid_reset',    name: 'Grid Reset',    desc: 'Remove all tiles from your 37-hex grid and return them to the bag.' },
+        { key: 'edge_bonus',    name: 'Edge Bonus',    desc: 'Next pattern you complete this turn touching the outer edge scores +2 bonus points.' },
+        { key: 'pattern_lock',  name: 'Pattern Lock',  desc: 'Attach to 1 Pattern in your display: immune to discard/swap and scores +1 when completed.' },
+        { key: 'card_purge',    name: 'Card Purge',    desc: 'Discard 1 card from your display and immediately draw 1 replacement.' },
+        { key: 'mirror_move',   name: 'Mirror Move',   desc: 'Copy the last Action card played by an opponent (or draw 1 token if none).' },
+        { key: 'skip_score',    name: 'Skip & Score',  desc: 'Gain +2 points immediately and skip your next turn.' }
+      ];
+      actions.forEach(a => {
+        cards.push({
+          uid: `card_${uid++}`,
+          type: 'action',
+          key: a.key,
+          name: a.name,
+          desc: a.desc
+        });
+      });
+
+      // --- 12 INSTANT TWIST CARDS ---
+      const twists = [
+        { key: 'color_surge',      name: 'Color Surge',      desc: 'Place 1 hex of any chosen color onto your grid if it completes a Pattern in your display.' },
+        { key: 'color_surge',      name: 'Color Surge',      desc: 'Place 1 hex of any chosen color onto your grid if it completes a Pattern in your display.' },
+        { key: 'instant_refresh',  name: 'Instant Refresh',  desc: 'Immediately discard your display and draw 3 new cards.' },
+        { key: 'instant_refresh',  name: 'Instant Refresh',  desc: 'Immediately discard your display and draw 3 new cards.' },
+        { key: 'puzzle_snatch',    name: 'Puzzle Snatch',    desc: 'If tiles locked on your grid match an opponent\'s Pattern, take & score it immediately!' },
+        { key: 'steal_tile',       name: 'Steal Tile',       desc: 'Take 1 non-Wild token from an opponent\'s tableau and add it to yours.' },
+        { key: 'color_ban',        name: 'Color Ban',        desc: 'Choose a color; opponents cannot complete patterns with that color until your next turn.' },
+        { key: 'force_draw',       name: 'Force Draw',       desc: 'Draw 1 token and reveal it: keep it or return it to draw 1 replacement.' },
+        { key: 'peek_reorder',     name: 'Peek & Reorder',   desc: 'Peek at top 3 deck cards; optionally swap 1 with your display and reorder the rest.' },
+        { key: 'targeted_discard', name: 'Targeted Discard', desc: 'Force an opponent to discard 1 non-locked card from their display.' },
+        { key: 'extra_slot',       name: 'Extra Slot',       desc: 'Expands your display to 4 slots until you complete or discard a card.' },
+        { key: 'penalty_bolt',     name: 'Penalty Bolt',     desc: 'Immediately lose 5 points (minimum 0).' }
+      ];
+      twists.forEach(t => {
+        cards.push({
+          uid: `card_${uid++}`,
+          type: 'twist',
+          key: t.key,
+          name: t.name,
+          desc: t.desc
+        });
+      });
+
+      return cards;
+    }
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    // 2 Players = 84 tiles (20 each R/Y/G/B + 4 Wild); 3-4 Players = 168 tiles (40 each + 8 Wild)
+    function buildTileBag(playerCount) {
+      const mult = playerCount <= 2 ? 1 : 2;
+      const bag = [];
+      ['R', 'Y', 'G', 'B'].forEach(c => {
+        for (let i = 0; i < 20 * mult; i++) bag.push(c);
+      });
+      for (let i = 0; i < 4 * mult; i++) bag.push('W');
+      return shuffleArray(bag);
+    }
+
+    // ---------- 3. AUTHORITATIVE NETWORK & SEPARATED STATE ----------
+    let selectedBotCount = 1;
+    let selectedPassCount = 2;
+
+    const net = {
+      mode: 'local',      // 'local' | 'host' | 'client' | 'pass'
+      peer: null,
+      conns: [],
+      hostConn: null,
+      roomCode: '',
+      mySeat: 0,
+      lobbyPlayers: []
+    };
+
+    // Pure JSON-serializable shared game state
+    let G = null;
+
+    // Local-only UI interaction state
+    const UI = {
+      selectedCardIdx: null,
+      rotation: 0,
+      hoverAnchor: null,
+      isDraggingAnchor: false,
+      dragMoved: false,
+      viewMode: 'focus',   // 'focus' | 'table'
+      inspectSeat: 0,
+      interactiveMode: null
+    };
+
+    let botTimerHandle = null;
+
+    const PEER_CONFIG = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      }
+    };
+
+    // ---------- 4. LOBBY & PEERJS HOST-AUTHORITATIVE ROOMS ----------
+    function getSavedName() {
+      const val = document.getElementById('playerNameInput').value.trim();
+      return val || 'Player 1';
+    }
+
+    function switchLobbyTab(tab) {
+      const tabs = {
+        solo: { btn: 'tabSoloBtn', panel: 'soloPanel' },
+        multi: { btn: 'tabMultiBtn', panel: 'multiPanel' },
+        pass: { btn: 'tabPassBtn', panel: 'passPanel' }
+      };
+      Object.keys(tabs).forEach(k => {
+        const b = document.getElementById(tabs[k].btn);
+        const p = document.getElementById(tabs[k].panel);
+        if (k === tab) {
+          b.className = 'py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-[#232938] text-sky-300 border border-sky-400/50';
+          p.classList.remove('hidden');
+        } else {
+          b.className = 'py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white';
+          p.classList.add('hidden');
+        }
+      });
+    }
+
+    function selectBotCount(count) {
+      selectedBotCount = count;
+      document.querySelectorAll('.bot-count-btn').forEach(btn => {
+        const c = Number(btn.getAttribute('data-count'));
+        if (c === count) {
+          btn.className = 'bot-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center';
+          btn.querySelector('div:last-child').className = 'text-[10px] text-sky-300 font-medium';
+        } else {
+          btn.className = 'bot-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center';
+          btn.querySelector('div:last-child').className = 'text-[10px] text-gray-400 font-medium';
+        }
+      });
+    }
+
+    function selectPassCount(count) {
+      selectedPassCount = count;
+      document.querySelectorAll('.pass-count-btn').forEach(btn => {
+        const c = Number(btn.getAttribute('data-count'));
+        if (c === count) {
+          btn.className = 'pass-count-btn py-2.5 px-2 rounded-xl bg-[#232938] border-2 border-sky-400 text-center';
+          btn.querySelector('div:last-child').className = 'text-[10px] text-sky-300 font-medium';
+        } else {
+          btn.className = 'pass-count-btn py-2.5 px-2 rounded-xl bg-[#1E2432] border border-[#2C3446] text-center';
+          btn.querySelector('div:last-child').className = 'text-[10px] text-gray-400 font-medium';
+        }
+      });
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function hostPeerRoom() {
+      const name = getSavedName();
+      setPeerStatus('Creating room...');
+      cleanupPeer();
+
+      net.mode = 'host';
+      net.mySeat = 0;
+      net.roomCode = generateRoomCode();
+      const fullPeerId = `CHEX-${net.roomCode}`;
+
+      net.peer = new Peer(fullPeerId, PEER_CONFIG);
+      net.peer.on('open', id => {
+        net.lobbyPlayers = [{ seat: 0, peerId: id, name, isBot: false }];
+        document.getElementById('multiInitialControls').classList.add('hidden');
+        document.getElementById('peerRoomLobby').classList.remove('hidden');
+        document.getElementById('hostStartControls').classList.remove('hidden');
+        document.getElementById('guestWaitingMsg').classList.add('hidden');
+        document.getElementById('displayRoomCode').textContent = net.roomCode;
+        setPeerStatus('Room open! Share code with 1–3 friends.');
+        renderLobbyPlayers();
+      });
+
+      net.peer.on('connection', conn => {
+        conn.on('open', () => {
+          if (G || net.lobbyPlayers.length >= 4) {
+            try { conn.send({ type: 'ERROR', msg: 'Room is full or match already started.' }); } catch (e) {}
+            setTimeout(() => { try { conn.close(); } catch (e) {} }, 300);
+          }
+        });
+
+        conn.on('data', data => {
+          handleHostReceivedData(conn, data);
+        });
+
+        conn.on('close', () => {
+          const entry = net.conns.find(c => c.peerId === conn.peer);
+          net.conns = net.conns.filter(c => c.peerId !== conn.peer);
+          if (!G) {
+            net.lobbyPlayers = net.lobbyPlayers.filter(p => p.peerId !== conn.peer);
+            net.lobbyPlayers.forEach((p, idx) => { p.seat = idx; });
+            net.conns.forEach(c => {
+              const lp = net.lobbyPlayers.find(p => p.peerId === c.peerId);
+              if (lp) c.seat = lp.seat;
+            });
+            broadcastLobby();
+            renderLobbyPlayers();
+          } else if (entry) {
+            addLog(`Seat ${entry.seat + 1} (${G.players[entry.seat]?.name || 'Guest'}) disconnected.`);
+            broadcastState();
+            render();
+          }
+        });
+      });
+
+      net.peer.on('error', err => {
+        setPeerStatus(`Connection error: ${err.type}`);
+      });
+    }
+
+    function joinPeerRoom() {
+      const rawCode = document.getElementById('joinCodeInput').value.trim().toUpperCase().replace(/^CHEX-/, '');
+      if (rawCode.length !== 4) {
+        setPeerStatus('Enter a 4-letter room code.');
+        return;
+      }
+      const name = getSavedName();
+      setPeerStatus(`Connecting to ${rawCode}...`);
+      cleanupPeer();
+
+      net.mode = 'client';
+      net.roomCode = rawCode;
+      net.peer = new Peer(PEER_CONFIG);
+
+      net.peer.on('open', myId => {
+        const conn = net.peer.connect(`CHEX-${rawCode}`, { reliable: true });
+        net.hostConn = conn;
+
+        conn.on('open', () => {
+          try {
+            conn.send({ type: 'JOIN_REQUEST', peerId: myId, name });
+          } catch (e) {}
+          document.getElementById('multiInitialControls').classList.add('hidden');
+          document.getElementById('peerRoomLobby').classList.remove('hidden');
+          document.getElementById('hostStartControls').classList.add('hidden');
+          document.getElementById('guestWaitingMsg').classList.remove('hidden');
+          document.getElementById('displayRoomCode').textContent = rawCode;
+          setPeerStatus('Connected to host!');
+        });
+
+        conn.on('data', data => {
+          handleClientReceivedData(data);
+        });
+
+        conn.on('close', () => {
+          setPeerStatus('Disconnected from host.');
+          if (!G) {
+            leavePeerRoom();
+          } else {
+            showToast('Lost connection to host. Tap ↻ Sync to check.', 'error');
+          }
+        });
+      });
+
+      net.peer.on('error', err => {
+        setPeerStatus(`Could not join room: ${err.type}`);
+      });
+    }
+
+    function handleHostReceivedData(conn, data) {
+      if (net.mode !== 'host' || !data || typeof data !== 'object') return;
+
+      if (data.type === 'JOIN_REQUEST') {
+        const cleanName = String(data.name || 'Guest').slice(0, 14);
+        const existing = net.lobbyPlayers.find(p => p.peerId === conn.peer);
+        if (!existing && net.lobbyPlayers.length < 4) {
+          const assignedSeat = net.lobbyPlayers.length;
+          net.lobbyPlayers.push({ seat: assignedSeat, peerId: conn.peer, name: cleanName, isBot: false });
+          net.conns.push({ seat: assignedSeat, peerId: conn.peer, conn });
+          broadcastLobby();
+          renderLobbyPlayers();
+        }
+      } else if (data.type === 'CLIENT_ACTION') {
+        const connEntry = net.conns.find(c => c.peerId === conn.peer);
+        const verifiedSeat = connEntry ? connEntry.seat : Number(data.seat);
+        if (typeof verifiedSeat === 'number' && data.action) {
+          executeAuthoritativeAction(verifiedSeat, { action: data.action, ...(data.payload || {}) });
+        }
+      } else if (data.type === 'REQUEST_SYNC') {
+        if (G && conn.open) {
+          try {
+            const cleanState = JSON.parse(JSON.stringify(G));
+            conn.send({ type: 'SYNC_STATE', state: cleanState });
+          } catch (e) {}
+        }
+      }
+    }
+
+    function handleClientReceivedData(data) {
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'LOBBY_UPDATE') {
+        net.lobbyPlayers = data.players || [];
+        if (typeof data.yourSeat === 'number') {
+          net.mySeat = data.yourSeat;
+        } else if (net.peer) {
+          const me = net.lobbyPlayers.find(p => p.peerId === net.peer.id);
+          if (me) net.mySeat = me.seat;
+        }
+        renderLobbyPlayers();
+      } else if (data.type === 'SYNC_STATE') {
+        if (!data.state) return;
+        const prevTurn = G ? G.turn : -1;
+        G = data.state;
+
+        enterGameScreen();
+
+        if (G.turn !== prevTurn) {
+          UI.inspectSeat = G.turn;
+          UI.selectedCardIdx = null;
+          UI.hoverAnchor = null;
+          UI.rotation = 0;
+          UI.interactiveMode = null;
+        }
+
+        render();
+      } else if (data.type === 'TOAST') {
+        showToast(data.msg, data.tone || 'info');
+      } else if (data.type === 'ERROR') {
+        setPeerStatus(data.msg);
+        leavePeerRoom();
+      }
+    }
+
+    function broadcastLobby() {
+      if (net.mode !== 'host') return;
+      const cleanLobby = JSON.parse(JSON.stringify(net.lobbyPlayers));
+      net.conns.forEach(entry => {
+        if (entry.conn && entry.conn.open) {
+          try {
+            entry.conn.send({
+              type: 'LOBBY_UPDATE',
+              players: cleanLobby,
+              yourSeat: entry.seat
+            });
+          } catch (e) {}
+        }
+      });
+    }
+
+    function broadcastState() {
+      if (net.mode !== 'host' || !G) return;
+      let cleanState;
+      try {
+        cleanState = JSON.parse(JSON.stringify(G));
+      } catch (err) {
+        console.error('State serialization error:', err);
+        return;
+      }
+
+      net.conns.forEach(entry => {
+        if (entry.conn && entry.conn.open) {
+          try {
+            entry.conn.send({ type: 'SYNC_STATE', state: cleanState });
+          } catch (err) {
+            console.error('Peer send error:', err);
+          }
+        }
+      });
+    }
+
+    function manualSyncRequest() {
+      if (!G) return;
+      if (net.mode === 'host') {
+        broadcastState();
+        render();
+        showToast('Broadcasted fresh state to all players!', 'success');
+      } else if (net.mode === 'client') {
+        if (net.hostConn && net.hostConn.open) {
+          try {
+            net.hostConn.send({ type: 'REQUEST_SYNC', seat: net.mySeat });
+            showToast('Requested state sync from host...', 'info');
+          } catch (e) {
+            showToast('Sync request failed — connection closed.', 'error');
+          }
+        } else {
+          showToast('Host connection is closed.', 'error');
+        }
+      }
+    }
+
+    function leavePeerRoom() {
+      cleanupPeer();
+      document.getElementById('multiInitialControls').classList.remove('hidden');
+      document.getElementById('peerRoomLobby').classList.add('hidden');
+      setPeerStatus('');
+    }
+
+    function returnToLobbyScreen() {
+      if (botTimerHandle) clearTimeout(botTimerHandle);
+      cleanupPeer();
+      G = null;
+      UI.selectedCardIdx = null;
+      UI.hoverAnchor = null;
+      UI.rotation = 0;
+      UI.interactiveMode = null;
+      closeModal();
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+      document.getElementById('multiInitialControls').classList.remove('hidden');
+      document.getElementById('peerRoomLobby').classList.add('hidden');
+      setPeerStatus('');
+    }
+
+    function cleanupPeer() {
+      if (net.peer) {
+        try { net.peer.destroy(); } catch (e) {}
+        net.peer = null;
+      }
+      net.conns = [];
+      net.hostConn = null;
+      net.lobbyPlayers = [];
+      net.roomCode = '';
+      net.mySeat = 0;
+    }
+
+    function setPeerStatus(msg) {
+      document.getElementById('peerStatusText').textContent = msg;
+    }
+
+    function copyRoomCode() {
+      if (!net.roomCode) return;
+      const temp = document.createElement('textarea');
+      temp.value = net.roomCode;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied room code: ${net.roomCode}`, 'success');
+      } catch (e) {}
+      document.body.removeChild(temp);
+    }
+
+    function renderLobbyPlayers() {
+      const container = document.getElementById('lobbyPlayerList');
+      container.innerHTML = net.lobbyPlayers.map((p, idx) => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-[#181C26] border border-[#2C3446] text-xs">
+          <span class="font-bold text-white">Seat ${idx + 1}: ${escapeHtml(p.name)}</span>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded ${idx === 0 ? 'bg-sky-500/20 text-sky-300' : 'bg-indigo-500/20 text-indigo-300'}">
+            ${idx === 0 ? 'Host' : 'Guest'}
+          </span>
+        </div>
+      `).join('');
+
+      const startBtn = document.getElementById('startPeerGameBtn');
+      if (startBtn) {
+        startBtn.disabled = net.lobbyPlayers.length < 2;
+        startBtn.textContent = net.lobbyPlayers.length < 2
+          ? 'Need at least 2 players...'
+          : `Start P2P Game (${net.lobbyPlayers.length} Players)`;
+      }
+    }
+
+    // ---------- 5. SINGLE AUTHORITATIVE ACTION DISPATCHER ----------
+    function dispatchGameAction(actionName, payload = {}) {
+      if (!G || G.winner !== null) return;
+
+      const effectiveSeat = (net.mode === 'pass') ? G.turn : net.mySeat;
+
+      if (G.turn !== effectiveSeat) {
+        showToast(`Wait for ${G.players[G.turn].name}'s turn!`, 'info');
+        return;
+      }
+
+      if (net.mode === 'client') {
+        if (!net.hostConn || !net.hostConn.open) {
+          showToast('Not connected to Host! Tap ↻ Sync.', 'error');
+          return;
+        }
+        try {
+          net.hostConn.send({
+            type: 'CLIENT_ACTION',
+            seat: net.mySeat,
+            action: actionName,
+            payload
+          });
+        } catch (err) {
+          console.error('Failed to send CLIENT_ACTION:', err);
+          showToast('Network send error — try again.', 'error');
+        }
+        return;
+      }
+
+      executeAuthoritativeAction(effectiveSeat, { action: actionName, ...payload });
+    }
+
+    // ---------- 6. GAME INITIALIZATION ----------
+    function startSoloGame() {
+      cleanupPeer();
+      net.mode = 'local';
+      net.mySeat = 0;
+
+      const humanName = getSavedName();
+      const botNames = ['Nova (Bot)', 'Cipher (Bot)', 'Vex (Bot)'];
+      const roster = [{ seat: 0, name: humanName, isBot: false }];
+      for (let i = 0; i < selectedBotCount; i++) {
+        roster.push({ seat: i + 1, name: botNames[i], isBot: true });
+      }
+      initializeMatch(roster);
+    }
+
+    function startPassAndPlayGame() {
+      cleanupPeer();
+      net.mode = 'pass';
+      net.mySeat = 0;
+
+      const baseName = getSavedName();
+      const roster = [];
+      for (let i = 0; i < selectedPassCount; i++) {
+        roster.push({
+          seat: i,
+          name: i === 0 ? baseName : `Player ${i + 1}`,
+          isBot: false
+        });
+      }
+      initializeMatch(roster);
+    }
+
+    function hostStartMultiplayerGame() {
+      if (net.mode !== 'host' || net.lobbyPlayers.length < 2) return;
+      initializeMatch(net.lobbyPlayers);
+    }
+
+    function initializeMatch(playerRoster) {
+      const deck = shuffleArray(buildFullDeckManifest());
+      const bag = buildTileBag(playerRoster.length);
+
+      const players = playerRoster.map((p, idx) => ({
+        seat: idx,
+        name: p.name,
+        isBot: !!p.isBot,
+        score: 0,
+        tableau: [],
+        display: [],
+        maxDisplaySlots: 3,
+        board: {},
+        tradedThisTurn: false,
+        skipNextTurn: false
+      }));
+
+      G = {
+        players,
+        turn: 0,
+        roundNumber: 1,
+        bag,
+        deck,
+        discard: [],
+        log: [],
+        turnFlags: {
+          colorEcho: null,
+          edgeBonusActive: false
+        },
+        activeColorBan: {},
+        lastActionCard: null,
+        finalRound: false,
+        finalRoundStarter: null,
+        finalTurnsRemaining: 0,
+        winner: null,
+        pendingChoice: null
+      };
+
+      players.forEach(p => {
+        drawTokensFromBag(p, 3);
+        dealInitialDisplay(p);
+      });
+
+      UI.selectedCardIdx = null;
+      UI.rotation = 0;
+      UI.hoverAnchor = null;
+      UI.inspectSeat = 0;
+      UI.interactiveMode = null;
+
+      addLog(`Match started (${players.length} players, ${bag.length + players.length * 3} tiles).`);
+      beginPlayerTurn(0, true);
+
+      enterGameScreen();
+      if (net.mode === 'host') {
+        broadcastState();
+      }
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function dealInitialDisplay(player) {
+      let guard = 0;
+      while (player.display.length < 3 && G.deck.length > 0 && guard < 120) {
+        guard++;
+        const card = G.deck.pop();
+        if (card.type === 'twist') {
+          G.deck.unshift(card);
+          G.deck = shuffleArray(G.deck);
+        } else {
+          player.display.push(card);
+        }
+      }
+    }
+
+    function enterGameScreen() {
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+
+      const badge = document.getElementById('roomBadge');
+      const syncBtn = document.getElementById('manualSyncBtn');
+
+      if (net.mode === 'host' || net.mode === 'client') {
+        badge.textContent = `${net.roomCode} • S${net.mySeat + 1}`;
+        badge.classList.remove('hidden');
+        syncBtn.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+        syncBtn.classList.add('hidden');
+      }
+    }
+
+    // ---------- 7. CORE HELPERS (BAG, DECK, PATTERN GEOMETRY) ----------
+    function drawTokensFromBag(player, count) {
+      const drawn = [];
+      for (let i = 0; i < count; i++) {
+        if (G.bag.length === 0) break;
+        const idx = Math.floor(Math.random() * G.bag.length);
+        const token = G.bag.splice(idx, 1)[0];
+        player.tableau.push(token);
+        drawn.push(token);
+      }
+      return drawn;
+    }
+
+    function returnTokensToBag(tokens) {
+      tokens.forEach(t => G.bag.push(t));
+      G.bag = shuffleArray(G.bag);
+    }
+
+    function checkEmptyTableauReload(player) {
+      if (player.tableau.length === 0 && G.bag.length > 0) {
+        const reloaded = drawTokensFromBag(player, 3);
+        addLog(`${player.name}'s tableau hit 0 — reloaded ${reloaded.length} new tokens!`);
+        notifySeat(player.seat, `Empty Tableau Reload: +${reloaded.length} tiles!`, 'success');
+      }
+    }
+
+    function drawCardFromDeck() {
+      if (G.deck.length === 0 && G.discard.length > 0) {
+        G.deck = shuffleArray(G.discard);
+        G.discard = [];
+        addLog('Discard pile reshuffled into the deck.');
+      }
+      if (G.deck.length === 0) return null;
+      return G.deck.pop();
+    }
+
+    function getActivePlayer() {
+      return G.players[G.turn];
+    }
+
+    function getActiveBannedColorFor(seat) {
+      const ban = G.activeColorBan[seat];
+      return ban ? ban.color : null;
+    }
+
+    function getPlacementCoords(patternCard, anchorQ, anchorR, rot) {
+      const rotated = rotatePatternCells(patternCard.cells, rot);
+      return rotated.map(c => ({
+        q: anchorQ + c.q,
+        r: anchorR + c.r,
+        color: c.color
+      }));
+    }
+
+    function isSpatiallyValidPlacement(board, placedCells) {
+      for (const cell of placedCells) {
+        const key = hexKey(cell.q, cell.r);
+        if (!BOARD_HEX_SET.has(key)) return false;
+        if (board[key]) return false;
+      }
+      return true;
+    }
+
+    function computeTableauPayment(tableau, patternCard, echoColor = null, bannedColor = null) {
+      if (bannedColor && patternCard.cells.some(c => c.color === bannedColor)) {
+        return null;
+      }
+
+      const available = [...tableau];
+      const spentIndices = [];
+      const unmatched = [];
+
+      patternCard.cells.forEach(cell => {
+        const exactIdx = available.findIndex((t, ti) => !spentIndices.includes(ti) && t === cell.color);
+        if (exactIdx !== -1) {
+          spentIndices.push(exactIdx);
+        } else {
+          unmatched.push(cell);
+        }
+      });
+
+      let usedEcho = false;
+      const stillUnmatched = [];
+      for (const cell of unmatched) {
+        if (!usedEcho && echoColor) {
+          const echoIdx = available.findIndex((t, ti) => !spentIndices.includes(ti) && t === echoColor);
+          if (echoIdx !== -1) {
+            spentIndices.push(echoIdx);
+            usedEcho = true;
+            continue;
+          }
+        }
+        stillUnmatched.push(cell);
+      }
+
+      for (const cell of stillUnmatched) {
+        const wildIdx = available.findIndex((t, ti) => !spentIndices.includes(ti) && t === 'W');
+        if (wildIdx !== -1) {
+          spentIndices.push(wildIdx);
+        } else {
+          return null;
+        }
+      }
+
+      const spentTokens = spentIndices.map(i => available[i]);
+      const remainingTableau = available.filter((_, i) => !spentIndices.includes(i));
+      return { spentTokens, remainingTableau, usedEcho };
+    }
+
+    function canPatternFitAnywhereOnBoard(board, patternCard) {
+      for (let rot = 0; rot < 6; rot++) {
+        for (const anchor of ALL_BOARD_HEXES) {
+          const coords = getPlacementCoords(patternCard, anchor.q, anchor.r, rot);
+          if (isSpatiallyValidPlacement(board, coords)) {
+            return { anchorQ: anchor.q, anchorR: anchor.r, rot, coords };
+          }
+        }
+      }
+      return null;
+    }
+
+    function doesBoardMatchPattern(board, patternCard) {
+      for (let rot = 0; rot < 6; rot++) {
+        for (const anchor of ALL_BOARD_HEXES) {
+          const coords = getPlacementCoords(patternCard, anchor.q, anchor.r, rot);
+          let allMatch = true;
+          for (const cell of coords) {
+            const onBoard = board[hexKey(cell.q, cell.r)];
+            if (!onBoard) {
+              allMatch = false;
+              break;
+            }
+            if (onBoard.color !== cell.color && onBoard.color !== 'W') {
+              allMatch = false;
+              break;
+            }
+          }
+          if (allMatch) return coords;
+        }
+      }
+      return null;
+    }
+
+    // ---------- 8. HOST-AUTHORITATIVE TURN FLOW & ACTION EXECUTION ----------
+    function beginPlayerTurn(seatIndex, isFirstTurn = false) {
+      if (!isFirstTurn && seatIndex === 0) {
+        G.roundNumber++;
+      }
+      G.turn = seatIndex;
+      const player = getActivePlayer();
+
+      player.tradedThisTurn = false;
+      G.turnFlags = {
+        colorEcho: null,
+        edgeBonusActive: false
+      };
+
+      Object.keys(G.activeColorBan).forEach(targetSeat => {
+        if (G.activeColorBan[targetSeat].casterSeat === player.seat) {
+          delete G.activeColorBan[targetSeat];
+        }
+      });
+
+      if (player.skipNextTurn) {
+        player.skipNextTurn = false;
+        addLog(`${player.name}'s turn is skipped (Skip & Score)!`);
+        notifySeat(player.seat, 'Your turn was skipped via Skip & Score!', 'info');
+        advanceTurnAfterEnd();
+        return;
+      }
+
+      const drawn = drawTokensFromBag(player, 1);
+      if (drawn.length > 0) {
+        addLog(`${player.name} drew 1 ${COLOR_META[drawn[0]].name} token.`);
+        if (!isFirstTurn) {
+          notifySeat(player.seat, `Turn Start: Drew 1 ${COLOR_META[drawn[0]].name} tile`, 'info');
+        }
+      } else {
+        addLog(`${player.name} started turn (Bag empty).`);
+      }
+
+      if (net.mode === 'pass' || player.seat === net.mySeat) {
+        UI.inspectSeat = player.seat;
+      }
+    }
+
+    function executeAuthoritativeAction(actorSeat, msg) {
+      if (!G || G.winner !== null) return;
+      if (actorSeat !== G.turn) return;
+
+      const activePlayer = getActivePlayer();
+
+      switch (msg.action) {
+        case 'TRADE_TOKENS': {
+          if (activePlayer.tradedThisTurn) return;
+          const { giveColor, getColor } = msg;
+          if (!['R', 'Y', 'G', 'B'].includes(giveColor) || !['R', 'Y', 'G', 'B'].includes(getColor)) return;
+          if (giveColor === getColor) return;
+          const count = activePlayer.tableau.filter(t => t === giveColor).length;
+          if (count < 2) return;
+          if (!G.bag.includes(getColor)) {
+            notifySeat(actorSeat, `No ${COLOR_META[getColor].name} tiles left in bag!`, 'error');
+            return;
+          }
+
+          let removed = 0;
+          activePlayer.tableau = activePlayer.tableau.filter(t => {
+            if (t === giveColor && removed < 2) {
+              removed++;
+              return false;
+            }
+            return true;
+          });
+
+          G.bag.push(giveColor, giveColor);
+          const idx = G.bag.indexOf(getColor);
+          G.bag.splice(idx, 1);
+          G.bag = shuffleArray(G.bag);
+          activePlayer.tableau.push(getColor);
+          activePlayer.tradedThisTurn = true;
+
+          addLog(`${activePlayer.name} traded 2 ${COLOR_META[giveColor].name} → 1 ${COLOR_META[getColor].name}.`);
+          notifySeat(actorSeat, `Traded 2 ${COLOR_META[giveColor].name} for 1 ${COLOR_META[getColor].name}!`, 'success');
+          break;
+        }
+
+        case 'PLACE_PATTERN': {
+          const { cardUid, anchorQ, anchorR, rotation } = msg;
+          const cardIdx = activePlayer.display.findIndex(c => c.uid === cardUid && c.type === 'pattern');
+          if (cardIdx === -1) return;
+          const card = activePlayer.display[cardIdx];
+
+          const coords = getPlacementCoords(card, anchorQ, anchorR, rotation);
+          if (!isSpatiallyValidPlacement(activePlayer.board, coords)) {
+            notifySeat(actorSeat, 'Invalid grid placement.', 'error');
+            return;
+          }
+
+          const banned = getActiveBannedColorFor(activePlayer.seat);
+          const payment = computeTableauPayment(activePlayer.tableau, card, G.turnFlags.colorEcho, banned);
+          if (!payment) {
+            notifySeat(actorSeat, banned ? `${COLOR_META[banned].name} is blocked this turn!` : 'Not enough matching tiles in tableau.', 'error');
+            return;
+          }
+
+          activePlayer.tableau = payment.remainingTableau;
+          returnTokensToBag(payment.spentTokens);
+          if (payment.usedEcho) {
+            G.turnFlags.colorEcho = null;
+          }
+
+          const groupId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          let touchesEdge = false;
+          coords.forEach(c => {
+            activePlayer.board[hexKey(c.q, c.r)] = { color: c.color, groupId };
+            if (isOuterEdgeHex(c.q, c.r)) touchesEdge = true;
+          });
+
+          let pts = card.points;
+          const bonusNotes = [];
+          if (card.locked) {
+            pts += 1;
+            bonusNotes.push('+1 Lock');
+          }
+          if (G.turnFlags.edgeBonusActive && touchesEdge) {
+            pts += 2;
+            G.turnFlags.edgeBonusActive = false;
+            bonusNotes.push('+2 Edge');
+          }
+
+          activePlayer.score += pts;
+          activePlayer.display.splice(cardIdx, 1);
+          G.discard.push(card);
+
+          if (activePlayer.maxDisplaySlots > 3) {
+            activePlayer.maxDisplaySlots = 3;
+          }
+
+          const noteStr = bonusNotes.length ? ` (${bonusNotes.join(', ')})` : '';
+          addLog(`${activePlayer.name} completed ${card.name} for +${pts} pts${noteStr}!`);
+          notifySeat(actorSeat, `Scored +${pts} pts for ${card.name}!`, 'success');
+
+          checkEmptyTableauReload(activePlayer);
+          break;
+        }
+
+        case 'PLAY_ACTION': {
+          resolveHeldActionCard(activePlayer, msg);
+          break;
+        }
+
+        case 'RESOLVE_CHOICE': {
+          resolvePendingTwistChoice(activePlayer, msg);
+          break;
+        }
+
+        case 'END_TURN': {
+          if (G.pendingChoice) return;
+          refillDisplayAndEndTurn(activePlayer);
+          break;
+        }
+      }
+
+      if (net.mode === 'host') {
+        broadcastState();
+      }
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    // ---------- 9. HELD ACTION CARDS RESOLUTION ----------
+    function resolveHeldActionCard(player, msg) {
+      const { cardUid, params = {} } = msg;
+      const cardIdx = player.display.findIndex(c => c.uid === cardUid && c.type === 'action');
+      if (cardIdx === -1) return;
+      const card = player.display[cardIdx];
+
+      const effectiveKey = card.key === 'mirror_move'
+        ? (G.lastActionCard ? G.lastActionCard.key : 'mirror_fallback_draw')
+        : card.key;
+
+      const consumeCard = () => {
+        player.display.splice(cardIdx, 1);
+        G.discard.push(card);
+        if (player.maxDisplaySlots > 3) player.maxDisplaySlots = 3;
+        if (card.key !== 'mirror_move') {
+          G.lastActionCard = { key: card.key, name: card.name };
+        }
+      };
+
+      switch (effectiveKey) {
+        case 'mirror_fallback_draw': {
+          consumeCard();
+          const d = drawTokensFromBag(player, 1);
+          addLog(`${player.name} played Mirror Move (no prior Action) → drew 1 ${d[0] ? COLOR_META[d[0]].name : ''} tile.`);
+          break;
+        }
+
+        case 'double_draft': {
+          if (!params.keepToken) return;
+          consumeCard();
+          const keepIdx = G.bag.indexOf(params.keepToken);
+          if (keepIdx !== -1) G.bag.splice(keepIdx, 1);
+          player.tableau.push(params.keepToken);
+          G.bag = shuffleArray(G.bag);
+          addLog(`${player.name} played Double Draft and kept 1 ${COLOR_META[params.keepToken].name} token.`);
+          break;
+        }
+
+        case 'sabotage_drop': {
+          const target = G.players[params.targetSeat];
+          if (!target || !Array.isArray(params.placements) || params.placements.length === 0) return;
+          for (const pl of params.placements) {
+            if (!BOARD_HEX_SET.has(hexKey(pl.q, pl.r)) || target.board[hexKey(pl.q, pl.r)]) return;
+          }
+          consumeCard();
+          const grp = `sab_${Date.now()}`;
+          params.placements.forEach(pl => {
+            target.board[hexKey(pl.q, pl.r)] = { color: pl.color, groupId: grp };
+            const bagIdx = G.bag.indexOf(pl.color);
+            if (bagIdx !== -1) G.bag.splice(bagIdx, 1);
+          });
+          G.bag = shuffleArray(G.bag);
+          addLog(`${player.name} played Sabotage Drop on ${target.name} (${params.placements.length} blocker tiles)!`);
+          break;
+        }
+
+        case 'color_block': {
+          if (!['R', 'Y', 'G', 'B'].includes(params.color)) return;
+          consumeCard();
+          G.players.forEach(opp => {
+            if (opp.seat !== player.seat) {
+              G.activeColorBan[opp.seat] = { color: params.color, casterSeat: player.seat };
+            }
+          });
+          addLog(`${player.name} played Color Block: ${COLOR_META[params.color].name} blocked for opponents!`);
+          break;
+        }
+
+        case 'color_echo': {
+          if (!['R', 'Y', 'G', 'B'].includes(params.color)) return;
+          consumeCard();
+          G.turnFlags.colorEcho = params.color;
+          addLog(`${player.name} played Color Echo (${COLOR_META[params.color].name} substitutes 1 hex).`);
+          break;
+        }
+
+        case 'display_swap': {
+          const target = G.players[params.targetSeat];
+          if (!target || target.seat === player.seat) return;
+          const myOtherIdx = player.display.findIndex(c => c.uid === params.mySwapCardUid && c.uid !== card.uid);
+          const theirIdx = target.display.findIndex(c => c.uid === params.targetCardUid && !c.locked);
+          if (myOtherIdx === -1 || theirIdx === -1) return;
+
+          const mySwapped = player.display[myOtherIdx];
+          const theirSwapped = target.display[theirIdx];
+          consumeCard();
+          const updatedMyIdx = player.display.findIndex(c => c.uid === mySwapped.uid);
+          player.display[updatedMyIdx] = theirSwapped;
+          target.display[theirIdx] = mySwapped;
+
+          addLog(`${player.name} swapped ${mySwapped.name} with ${target.name}'s ${theirSwapped.name}!`);
+          break;
+        }
+
+        case 'grid_reset': {
+          consumeCard();
+          const returned = Object.values(player.board).map(cell => cell.color);
+          player.board = {};
+          returnTokensToBag(returned);
+          addLog(`${player.name} played Grid Reset! Returned ${returned.length} tiles to the bag.`);
+          break;
+        }
+
+        case 'edge_bonus': {
+          consumeCard();
+          G.turnFlags.edgeBonusActive = true;
+          addLog(`${player.name} activated Edge Bonus (+2 pts if next pattern touches outer edge).`);
+          break;
+        }
+
+        case 'pattern_lock': {
+          const targetPat = player.display.find(c => c.uid === params.targetPatternUid && c.type === 'pattern');
+          if (!targetPat) return;
+          consumeCard();
+          targetPat.locked = true;
+          addLog(`${player.name} locked ${targetPat.name} (+1 pt & protected)!`);
+          break;
+        }
+
+        case 'card_purge': {
+          const discardTargetIdx = player.display.findIndex(c => c.uid === params.discardCardUid && c.uid !== card.uid);
+          if (discardTargetIdx === -1) return;
+          const purged = player.display[discardTargetIdx];
+          consumeCard();
+          const reIdx = player.display.findIndex(c => c.uid === purged.uid);
+          player.display.splice(reIdx, 1);
+          G.discard.push(purged);
+
+          drawSingleCardIntoDisplay(player, []);
+          addLog(`${player.name} used Card Purge to cycle ${purged.name}.`);
+          break;
+        }
+
+        case 'skip_score': {
+          consumeCard();
+          player.score += 2;
+          player.skipNextTurn = true;
+          addLog(`${player.name} played Skip & Score (+2 pts, skips next turn)!`);
+          break;
+        }
+      }
+    }
+
+    // ---------- 10. REFILL & INSTANT TWIST RESOLUTION ----------
+    function refillDisplayAndEndTurn(player) {
+      const seenUnplayableUids = [];
+
+      while (player.display.length < player.maxDisplaySlots) {
+        const res = drawSingleCardIntoDisplay(player, seenUnplayableUids);
+        if (res === 'paused_for_choice') {
+          return;
+        }
+        if (!res) break;
+      }
+
+      finalizeTurnEnd(player);
+    }
+
+    function drawSingleCardIntoDisplay(player, seenUnplayableUids) {
+      const card = drawCardFromDeck();
+      if (!card) return false;
+
+      if (card.type !== 'twist') {
+        player.display.push(card);
+        return true;
+      }
+
+      addLog(`${player.name} drew Twist: ${card.name}!`);
+      const result = tryTriggerInstantTwist(player, card);
+
+      if (result === 'unplayable') {
+        if (seenUnplayableUids.includes(card.uid)) {
+          G.discard.push(card);
+          addLog(`${card.name} unplayable twice — discarded.`);
+        } else {
+          seenUnplayableUids.push(card.uid);
+          G.deck.push(card);
+          G.deck = shuffleArray(G.deck);
+          addLog(`${card.name} cannot trigger right now — reshuffled into deck.`);
+        }
+        return drawSingleCardIntoDisplay(player, seenUnplayableUids);
+      }
+
+      if (result === 'paused_for_choice') {
+        return 'paused_for_choice';
+      }
+
+      return true;
+    }
+
+    function tryTriggerInstantTwist(player, card) {
+      const opponents = G.players.filter(p => p.seat !== player.seat);
+
+      switch (card.key) {
+        case 'penalty_bolt': {
+          player.score = Math.max(0, player.score - 5);
+          G.discard.push(card);
+          addLog(`Penalty Bolt! ${player.name} loses 5 points.`);
+          notifySeat(player.seat, 'Penalty Bolt! Lost 5 points.', 'error');
+          return 'resolved';
+        }
+
+        case 'extra_slot': {
+          if (player.maxDisplaySlots >= 4) return 'unplayable';
+          player.maxDisplaySlots = 4;
+          G.discard.push(card);
+          addLog(`Extra Slot! ${player.name}'s display expands to 4 slots!`);
+          notifySeat(player.seat, 'Extra Slot! Display expanded to 4 cards.', 'success');
+          return 'resolved';
+        }
+
+        case 'instant_refresh': {
+          const kept = player.display.filter(c => c.locked);
+          const dumped = player.display.filter(c => !c.locked);
+          dumped.forEach(c => G.discard.push(c));
+          player.display = kept;
+          G.discard.push(card);
+          addLog(`Instant Refresh! ${player.name} discarded display and draws fresh cards.`);
+          notifySeat(player.seat, 'Instant Refresh! Drawing 3 new cards.', 'info');
+          return 'resolved';
+        }
+
+        case 'puzzle_snatch': {
+          // Checks if tiles ALREADY locked on your grid match an opponent's face-up pattern in any rotation
+          for (const opp of opponents) {
+            for (let i = 0; i < opp.display.length; i++) {
+              const oppCard = opp.display[i];
+              if (oppCard.type === 'pattern' && doesBoardMatchPattern(player.board, oppCard)) {
+                opp.display.splice(i, 1);
+                const pts = oppCard.points + (oppCard.locked ? 1 : 0);
+                player.score += pts;
+                G.discard.push(oppCard, card);
+                addLog(`PUZZLE SNATCH! ${player.name}'s board matched ${opp.name}'s ${oppCard.name} for +${pts} pts!`);
+                notifySeat(player.seat, `Puzzle Snatch! Stole & scored ${oppCard.name} (+${pts} pts)!`, 'success');
+                dealInitialDisplay(opp);
+                return 'resolved';
+              }
+            }
+          }
+          return 'unplayable';
+        }
+
+        case 'steal_tile': {
+          const validTargets = opponents.filter(o => o.tableau.some(t => t !== 'W'));
+          if (validTargets.length === 0) return 'unplayable';
+
+          if (player.isBot) {
+            const target = validTargets[0];
+            const idx = target.tableau.findIndex(t => t !== 'W');
+            const stolen = target.tableau.splice(idx, 1)[0];
+            player.tableau.push(stolen);
+            G.discard.push(card);
+            addLog(`${player.name} stole 1 ${COLOR_META[stolen].name} token from ${target.name}!`);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'steal_tile' };
+          return 'paused_for_choice';
+        }
+
+        case 'targeted_discard': {
+          const validTargets = opponents.filter(o => o.display.some(c => !c.locked));
+          if (validTargets.length === 0) return 'unplayable';
+
+          if (player.isBot) {
+            const target = validTargets[0];
+            const idx = target.display.findIndex(c => !c.locked);
+            const discarded = target.display.splice(idx, 1)[0];
+            G.discard.push(discarded, card);
+            dealInitialDisplay(target);
+            addLog(`${player.name} used Targeted Discard on ${target.name}'s ${discarded.name}!`);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'targeted_discard' };
+          return 'paused_for_choice';
+        }
+
+        case 'color_ban': {
+          if (player.isBot) {
+            const cols = ['R', 'Y', 'G', 'B'];
+            const pick = cols[Math.floor(Math.random() * cols.length)];
+            opponents.forEach(o => {
+              G.activeColorBan[o.seat] = { color: pick, casterSeat: player.seat };
+            });
+            G.discard.push(card);
+            addLog(`${player.name} triggered Color Ban: ${COLOR_META[pick].name} blocked!`);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'color_ban' };
+          return 'paused_for_choice';
+        }
+
+        case 'force_draw': {
+          if (G.bag.length === 0) return 'unplayable';
+          const peeked = drawTokensFromBag(player, 1)[0];
+          player.tableau.pop();
+
+          if (player.isBot) {
+            player.tableau.push(peeked);
+            G.discard.push(card);
+            addLog(`${player.name} kept ${COLOR_META[peeked].name} from Force Draw.`);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'force_draw', drawnToken: peeked };
+          return 'paused_for_choice';
+        }
+
+        case 'peek_reorder': {
+          if (G.deck.length === 0) return 'unplayable';
+          const count = Math.min(3, G.deck.length);
+          const topCards = [];
+          for (let i = 0; i < count; i++) topCards.push(G.deck.pop());
+
+          if (player.isBot) {
+            topCards.forEach(c => G.deck.push(c));
+            G.discard.push(card);
+            addLog(`${player.name} peeked and reordered the top ${count} deck cards.`);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'peek_reorder', topCards };
+          return 'paused_for_choice';
+        }
+
+        case 'color_surge': {
+          const playerPatterns = player.display.filter(c => c.type === 'pattern');
+          if (playerPatterns.length === 0) return 'unplayable';
+
+          const validMoves = [];
+          for (const emptyHex of ALL_BOARD_HEXES) {
+            const ek = hexKey(emptyHex.q, emptyHex.r);
+            if (player.board[ek]) continue;
+
+            for (const testColor of ['R', 'Y', 'G', 'B']) {
+              const tempBoard = { ...player.board, [ek]: { color: testColor, groupId: 'temp' } };
+              for (const pat of playerPatterns) {
+                const match = doesBoardMatchPattern(tempBoard, pat);
+                if (match && match.some(m => m.q === emptyHex.q && m.r === emptyHex.r)) {
+                  validMoves.push({ q: emptyHex.q, r: emptyHex.r, color: testColor, patternUid: pat.uid, patternName: pat.name });
+                }
+              }
+            }
+          }
+
+          if (validMoves.length === 0) return 'unplayable';
+
+          if (player.isBot) {
+            const move = validMoves[0];
+            executeColorSurgeMove(player, card, move.q, move.r, move.color, move.patternUid);
+            return 'resolved';
+          }
+
+          G.pendingChoice = { seat: player.seat, card, key: 'color_surge', validMoves };
+          return 'paused_for_choice';
+        }
+      }
+      return 'unplayable';
+    }
+
+    function executeColorSurgeMove(player, twistCard, q, r, color, patternUid) {
+      const patIdx = player.display.findIndex(c => c.uid === patternUid);
+      if (patIdx === -1) return;
+      const pat = player.display[patIdx];
+
+      player.board[hexKey(q, r)] = { color, groupId: `surge_${Date.now()}` };
+      const pts = pat.points + (pat.locked ? 1 : 0);
+      player.score += pts;
+      player.display.splice(patIdx, 1);
+      G.discard.push(pat, twistCard);
+      if (player.maxDisplaySlots > 3) player.maxDisplaySlots = 3;
+
+      addLog(`COLOR SURGE! ${player.name} placed ${COLOR_META[color].name} and completed ${pat.name} for +${pts} pts!`);
+      notifySeat(player.seat, `Color Surge! Scored ${pat.name} (+${pts} pts)!`, 'success');
+    }
+
+    function resolvePendingTwistChoice(player, msg) {
+      const pending = G.pendingChoice;
+      if (!pending || pending.seat !== player.seat) return;
+
+      switch (pending.key) {
+        case 'steal_tile': {
+          const target = G.players[msg.targetSeat];
+          if (!target) return;
+          const idx = target.tableau.findIndex(t => t === msg.color && t !== 'W');
+          if (idx === -1) return;
+          target.tableau.splice(idx, 1);
+          player.tableau.push(msg.color);
+          G.discard.push(pending.card);
+          addLog(`${player.name} stole 1 ${COLOR_META[msg.color].name} token from ${target.name}!`);
+          break;
+        }
+
+        case 'targeted_discard': {
+          const target = G.players[msg.targetSeat];
+          if (!target) return;
+          const idx = target.display.findIndex(c => c.uid === msg.targetCardUid && !c.locked);
+          if (idx === -1) return;
+          const discarded = target.display.splice(idx, 1)[0];
+          G.discard.push(discarded, pending.card);
+          dealInitialDisplay(target);
+          addLog(`${player.name} forced ${target.name} to discard ${discarded.name}!`);
+          break;
+        }
+
+        case 'color_ban': {
+          if (!['R', 'Y', 'G', 'B'].includes(msg.color)) return;
+          G.players.forEach(opp => {
+            if (opp.seat !== player.seat) {
+              G.activeColorBan[opp.seat] = { color: msg.color, casterSeat: player.seat };
+            }
+          });
+          G.discard.push(pending.card);
+          addLog(`${player.name} triggered Color Ban: ${COLOR_META[msg.color].name} blocked!`);
+          break;
+        }
+
+        case 'force_draw': {
+          if (msg.keep) {
+            player.tableau.push(pending.drawnToken);
+            addLog(`${player.name} kept ${COLOR_META[pending.drawnToken].name} from Force Draw.`);
+          } else {
+            returnTokensToBag([pending.drawnToken]);
+            const rep = drawTokensFromBag(player, 1);
+            addLog(`${player.name} returned ${COLOR_META[pending.drawnToken].name} and drew ${rep[0] ? COLOR_META[rep[0]].name : ''}.`);
+          }
+          G.discard.push(pending.card);
+          break;
+        }
+
+        case 'peek_reorder': {
+          const cardsToPutBack = [...pending.topCards];
+          if (typeof msg.swapDeckIdx === 'number' && typeof msg.swapDisplayIdx === 'number') {
+            const dCard = cardsToPutBack[msg.swapDeckIdx];
+            const pCard = player.display[msg.swapDisplayIdx];
+            if (dCard && pCard && dCard.type !== 'twist' && !pCard.locked) {
+              cardsToPutBack[msg.swapDeckIdx] = pCard;
+              player.display[msg.swapDisplayIdx] = dCard;
+              addLog(`${player.name} swapped ${pCard.name} with ${dCard.name} via Peek & Reorder.`);
+            }
+          }
+          for (let i = cardsToPutBack.length - 1; i >= 0; i--) {
+            G.deck.push(cardsToPutBack[i]);
+          }
+          G.discard.push(pending.card);
+          addLog(`${player.name} resolved Peek & Reorder.`);
+          break;
+        }
+
+        case 'color_surge': {
+          const { q, r, color, patternUid } = msg;
+          const valid = pending.validMoves.find(m => m.q === q && m.r === r && m.color === color && m.patternUid === patternUid);
+          if (!valid) return;
+          executeColorSurgeMove(player, pending.card, q, r, color, patternUid);
+          break;
+        }
+      }
+
+      G.pendingChoice = null;
+      refillDisplayAndEndTurn(player);
+    }
+
+    function finalizeTurnEnd(player) {
+      const patternCards = player.display.filter(c => c.type === 'pattern');
+      let anyFits = false;
+      if (patternCards.length === 0) {
+        anyFits = true;
+      } else {
+        for (const pat of patternCards) {
+          if (canPatternFitAnywhereOnBoard(player.board, pat)) {
+            anyFits = true;
+            break;
+          }
+        }
+      }
+
+      if (!anyFits && !G.finalRound) {
+        G.finalRound = true;
+        G.finalRoundStarter = G.turn;
+        G.finalTurnsRemaining = G.players.length - 1;
+        addLog(`BOARD LOCKOUT! ${player.name} cannot fit any pattern — FINAL ROUND BEGINS!`);
+        showToast('Final Round Triggered! Last turns for everyone!', 'error');
+      } else if (G.finalRound) {
+        G.finalTurnsRemaining--;
+        if (G.finalTurnsRemaining <= 0) {
+          endMatchAndShowResults();
+          return;
+        }
+      }
+
+      advanceTurnAfterEnd();
+    }
+
+    function advanceTurnAfterEnd() {
+      const nextSeat = (G.turn + 1) % G.players.length;
+      beginPlayerTurn(nextSeat, false);
+    }
+
+    function endMatchAndShowResults() {
+      const sorted = [...G.players].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (b.tableau.length !== a.tableau.length) return b.tableau.length - a.tableau.length;
+        return Object.keys(b.board).length - Object.keys(a.board).length;
+      });
+      G.winner = sorted[0].seat;
+      addLog(`Match complete! ${sorted[0].name} wins with ${sorted[0].score} pts!`);
+    }
+
+    // ---------- 11. SMART AI BOT LOGIC ----------
+    function scheduleBotIfNeeded() {
+      if (net.mode === 'client' || !G || G.winner !== null) return;
+      if (botTimerHandle) clearTimeout(botTimerHandle);
+
+      const active = getActivePlayer();
+      if (!active || !active.isBot) return;
+
+      botTimerHandle = setTimeout(() => {
+        runBotTurn(active);
+      }, 820);
+    }
+
+    function runBotTurn(bot) {
+      if (!G || G.winner !== null || getActivePlayer().seat !== bot.seat) return;
+
+      const gridCount = Object.keys(bot.board).length;
+      const gridResetCard = bot.display.find(c => c.type === 'action' && c.key === 'grid_reset');
+      if (gridResetCard && gridCount >= 26) {
+        executeAuthoritativeAction(bot.seat, { action: 'PLAY_ACTION', cardUid: gridResetCard.uid });
+        return;
+      }
+
+      const doubleDraft = bot.display.find(c => c.type === 'action' && c.key === 'double_draft');
+      if (doubleDraft && G.bag.length >= 2) {
+        const keep = G.bag[Math.floor(Math.random() * G.bag.length)];
+        executeAuthoritativeAction(bot.seat, { action: 'PLAY_ACTION', cardUid: doubleDraft.uid, params: { keepToken: keep } });
+        return;
+      }
+
+      const edgeBonus = bot.display.find(c => c.type === 'action' && c.key === 'edge_bonus');
+      if (edgeBonus && !G.turnFlags.edgeBonusActive) {
+        executeAuthoritativeAction(bot.seat, { action: 'PLAY_ACTION', cardUid: edgeBonus.uid });
+        return;
+      }
+
+      const playablePatterns = bot.display
+        .filter(c => c.type === 'pattern')
+        .sort((a, b) => b.points - a.points);
+
+      const banned = getActiveBannedColorFor(bot.seat);
+      for (const pat of playablePatterns) {
+        const payment = computeTableauPayment(bot.tableau, pat, G.turnFlags.colorEcho, banned);
+        if (!payment) continue;
+
+        const fit = canPatternFitAnywhereOnBoard(bot.board, pat);
+        if (fit) {
+          executeAuthoritativeAction(bot.seat, {
+            action: 'PLACE_PATTERN',
+            cardUid: pat.uid,
+            anchorQ: fit.anchorQ,
+            anchorR: fit.anchorR,
+            rotation: fit.rot
+          });
+          return;
+        }
+      }
+
+      if (!bot.tradedThisTurn) {
+        const counts = { R: 0, Y: 0, G: 0, B: 0 };
+        bot.tableau.forEach(t => { if (counts[t] !== undefined) counts[t]++; });
+        const surplusColor = Object.keys(counts).find(c => counts[c] >= 3);
+        if (surplusColor) {
+          for (const pat of playablePatterns) {
+            for (const wantColor of ['R', 'Y', 'G', 'B']) {
+              if (wantColor === surplusColor || !G.bag.includes(wantColor)) continue;
+              let rem = 0;
+              const afterRem = bot.tableau.filter(t => (t === surplusColor && rem < 2) ? (rem++, false) : true);
+              afterRem.push(wantColor);
+              if (computeTableauPayment(afterRem, pat, G.turnFlags.colorEcho, banned) && canPatternFitAnywhereOnBoard(bot.board, pat)) {
+                executeAuthoritativeAction(bot.seat, { action: 'TRADE_TOKENS', giveColor: surplusColor, getColor: wantColor });
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      const colorBlock = bot.display.find(c => c.type === 'action' && c.key === 'color_block');
+      if (colorBlock) {
+        const cols = ['R', 'Y', 'G', 'B'];
+        executeAuthoritativeAction(bot.seat, { action: 'PLAY_ACTION', cardUid: colorBlock.uid, params: { color: cols[Math.floor(Math.random() * 4)] } });
+        return;
+      }
+
+      executeAuthoritativeAction(bot.seat, { action: 'END_TURN' });
+    }
+
+    // ---------- 12. UI RENDERING ----------
+    function getControlledSeat() {
+      if (!G) return 0;
+      return (net.mode === 'pass') ? G.turn : net.mySeat;
+    }
+
+    function isMyTurn() {
+      return G && G.winner === null && G.turn === getControlledSeat();
+    }
+
+    function getViewedPlayer() {
+      if (typeof UI.inspectSeat === 'number' && G.players[UI.inspectSeat]) {
+        return G.players[UI.inspectSeat];
+      }
+      return getActivePlayer();
+    }
+
+    function setBoardViewMode(mode) {
+      UI.viewMode = mode;
+      const focusBtn = document.getElementById('viewFocusBtn');
+      const tableBtn = document.getElementById('viewTableBtn');
+      const focusContainer = document.getElementById('focusViewContainer');
+      const tableContainer = document.getElementById('tableViewContainer');
+
+      if (mode === 'focus') {
+        focusBtn.className = 'px-2 py-1 rounded-md text-[11px] font-bold bg-[#232938] text-sky-300';
+        tableBtn.className = 'px-2 py-1 rounded-md text-[11px] font-bold text-gray-400 hover:text-white';
+        focusContainer.classList.remove('hidden');
+        tableContainer.classList.add('hidden');
+      } else {
+        tableBtn.className = 'px-2 py-1 rounded-md text-[11px] font-bold bg-[#232938] text-sky-300';
+        focusBtn.className = 'px-2 py-1 rounded-md text-[11px] font-bold text-gray-400 hover:text-white';
+        tableContainer.classList.remove('hidden');
+        focusContainer.classList.add('hidden');
+      }
+      render();
+    }
+
+    function inspectPlayerSeat(seatIndex) {
+      UI.inspectSeat = seatIndex;
+      if (UI.viewMode === 'table') {
+        setBoardViewMode('focus');
+      } else {
+        render();
+      }
+    }
+
+    function returnToActivePlayer() {
+      UI.inspectSeat = G.turn;
+      render();
+    }
+
+    function render() {
+      if (!G) return;
+
+      const active = getActivePlayer();
+      const controlledSeat = getControlledSeat();
+      const me = G.players[controlledSeat] || G.players[0];
+      const viewed = getViewedPlayer();
+
+      document.getElementById('roundCountLabel').textContent = G.roundNumber || 1;
+      document.getElementById('bagCountLabel').textContent = G.bag.length;
+      document.getElementById('deckCountLabel').textContent = G.deck.length;
+      document.getElementById('roundCountLabelMobile').textContent = G.roundNumber || 1;
+      document.getElementById('bagCountLabelMobile').textContent = G.bag.length;
+      document.getElementById('deckCountLabelMobile').textContent = G.deck.length;
+
+      const turnBar = document.getElementById('turnStatusBar');
+      if (G.winner !== null) {
+        turnBar.className = 'px-3 py-1 rounded-lg border text-center text-xs font-black uppercase tracking-wider bg-sky-500/20 border-sky-400 text-sky-200';
+        turnBar.textContent = `MATCH OVER — ${G.players[G.winner].name} WINS!`;
+      } else if (isMyTurn()) {
+        turnBar.className = 'px-3 py-1 rounded-lg border text-center text-xs font-black uppercase tracking-wider bg-emerald-500/20 border-emerald-400/70 text-emerald-200';
+        turnBar.textContent = net.mode === 'pass'
+          ? `PASS & PLAY — ${active.name.toUpperCase()}'S TURN`
+          : `YOUR TURN (SEAT ${controlledSeat + 1})`;
+      } else {
+        turnBar.className = 'px-3 py-1 rounded-lg border text-center text-xs font-extrabold uppercase tracking-wider bg-[#1E2432] border-[#3B465E] text-amber-300';
+        turnBar.textContent = `WAITING FOR ${active.name.toUpperCase()} (SEAT ${active.seat + 1})...`;
+      }
+
+      const pillsBar = document.getElementById('playerPillsBar');
+      pillsBar.innerHTML = G.players.map(p => {
+        const isTurn = p.seat === active.seat;
+        const isViewed = p.seat === viewed.seat && UI.viewMode === 'focus';
+        const isMe = (net.mode !== 'pass') && (p.seat === net.mySeat);
+        return `
+          <button type="button" data-action="inspect-player" data-seat="${p.seat}"
+            class="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-colors ${
+              isTurn
+                ? 'bg-[#232938] border-sky-400 text-white shadow-sm'
+                : isViewed
+                  ? 'bg-[#1E2432] border-indigo-400 text-indigo-200'
+                  : 'bg-[#10131A] border-[#2C3446] text-gray-300 hover:border-gray-500'
+            }">
+            <span class="w-2 h-2 rounded-full ${isTurn ? 'bg-emerald-400' : 'bg-gray-600'}"></span>
+            <span class="font-bold truncate max-w-[82px]">${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</span>
+            <span class="font-mono font-black text-sky-300">${p.score}pt</span>
+            <span class="text-[10px] text-gray-400 font-mono">🃏${p.display.length} • ⬡${p.tableau.length}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('finalRoundBanner').classList.toggle('hidden', !G.finalRound);
+
+      const inspectBanner = document.getElementById('inspectingBanner');
+      if (UI.viewMode === 'focus' && viewed.seat !== active.seat) {
+        inspectBanner.classList.remove('hidden');
+        document.getElementById('inspectingPlayerName').textContent = viewed.name;
+      } else {
+        inspectBanner.classList.add('hidden');
+      }
+
+      const modBar = document.getElementById('activeModifiersBar');
+      const mods = [];
+      const myBan = getActiveBannedColorFor(me.seat);
+      if (myBan) {
+        mods.push(`<span class="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-400/60 text-[11px] font-bold text-red-200">Blocked: ${COLOR_META[myBan].name}</span>`);
+      }
+      if (isMyTurn() && G.turnFlags.colorEcho) {
+        mods.push(`<span class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/60 text-[11px] font-bold text-indigo-200">Echo: ${COLOR_META[G.turnFlags.colorEcho].name}</span>`);
+      }
+      if (isMyTurn() && G.turnFlags.edgeBonusActive) {
+        mods.push(`<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-[11px] font-bold text-emerald-200">Edge Bonus +2 Active</span>`);
+      }
+      if (mods.length > 0) {
+        modBar.innerHTML = mods.join('');
+        modBar.classList.remove('hidden');
+      } else {
+        modBar.classList.add('hidden');
+      }
+
+      const promptBanner = document.getElementById('interactivePromptBanner');
+      if (UI.interactiveMode) {
+        promptBanner.classList.remove('hidden');
+        document.getElementById('interactivePromptText').textContent = UI.interactiveMode.prompt;
+      } else {
+        promptBanner.classList.add('hidden');
+      }
+
+      if (UI.viewMode === 'focus') {
+        renderFocusBoard(viewed);
+        renderFocusDisplay(viewed);
+        renderPlacementToolbar();
+      } else {
+        renderTableAllBoards();
+      }
+
+      renderPersonalDock(me);
+
+      const ticker = document.getElementById('lastLogTicker');
+      if (G.log.length > 0) {
+        ticker.textContent = G.log[G.log.length - 1];
+      }
+
+      if (G.pendingChoice && G.pendingChoice.seat === controlledSeat) {
+        openPendingTwistModal(G.pendingChoice);
+      }
+
+      if (G.winner !== null) {
+        openVictoryModal();
+      }
+    }
+
+    function buildBoardSvgInnerHtml(player, options = {}) {
+      const { interactive = false, previewCells = null, previewValid = false } = options;
+
+      let html = '';
+      html += `<circle cx="0" cy="0" r="146" fill="#151923" stroke="#64748B" stroke-width="2.4" style="pointer-events:none" />`;
+
+      for (const h of ALL_BOARD_HEXES) {
+        const key = hexKey(h.q, h.r);
+        const { x, y } = axialToPixel(h.q, h.r, HEX_SIZE);
+        const pts = hexPolygonPoints(x, y, HEX_SIZE - 1.1);
+        const innerPts = hexPolygonPoints(x, y, HEX_SIZE - 4.2);
+
+        const occupied = player.board[key];
+        const isEdge = isOuterEdgeHex(h.q, h.r);
+
+        html += `<g ${interactive ? `data-action="tap-hex" data-q="${h.q}" data-r="${h.r}"` : ''}>`;
+
+        if (occupied) {
+          const meta = COLOR_META[occupied.color];
+          html += `<polygon points="${pts}" fill="${meta.fill}" stroke="#0B0E14" stroke-width="2.2" />`;
+          html += `<polygon points="${innerPts}" fill="none" stroke="#F8FAFC" stroke-width="1.35" opacity="0.65" />`;
+        } else {
+          html += `<polygon points="${pts}" fill="#232938" stroke="${isEdge ? '#A8BCD8' : '#889BB8'}" stroke-width="2.4" />`;
+          html += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="#889BB8" />`;
+        }
+
+        if (interactive) {
+          html += `<polygon points="${pts}" fill="transparent" />`;
+        }
+
+        html += `</g>`;
+      }
+
+      html += `<g id="${interactive ? 'ghost-layer' : 'mini-ghost-layer'}" pointer-events="none" style="pointer-events:none">`;
+      if (previewCells) {
+        html += buildGhostLayerMarkup(player, previewCells, previewValid);
+      }
+      html += `</g>`;
+
+      return html;
+    }
+
+    function buildGhostLayerMarkup(player, previewCells, previewValid) {
+      if (!previewCells || !Array.isArray(previewCells)) return '';
+      let ghostHtml = '';
+      for (const c of previewCells) {
+        const key = hexKey(c.q, c.r);
+        const { x, y } = axialToPixel(c.q, c.r, HEX_SIZE);
+        const pts = hexPolygonPoints(x, y, HEX_SIZE - 1.1);
+        const inBounds = BOARD_HEX_SET.has(key);
+        const occupied = inBounds ? player.board[key] : null;
+        const isAnchor = UI.hoverAnchor && UI.hoverAnchor.q === c.q && UI.hoverAnchor.r === c.r;
+
+        if (!inBounds) {
+          ghostHtml += `<polygon points="${pts}" fill="#EF4444" fill-opacity="0.45" stroke="#FCA5A5" stroke-width="2.4" stroke-dasharray="4 2" pointer-events="none" />`;
+        } else {
+          const pMeta = COLOR_META[c.color];
+          const showValid = previewValid && !occupied;
+          ghostHtml += `<polygon points="${pts}" fill="${showValid ? pMeta.fill : '#EF4444'}" fill-opacity="${showValid ? '0.84' : '0.62'}" stroke="${showValid ? '#38BDF8' : '#FCA5A5'}" stroke-width="3.2" pointer-events="none" />`;
+          if (isAnchor) {
+            ghostHtml += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.6" pointer-events="none" />`;
+          }
+        }
+      }
+      return ghostHtml;
+    }
+
+    function updateGhostPreviewOnly() {
+      const ghostLayer = document.getElementById('ghost-layer');
+      if (!ghostLayer || !G) {
+        render();
+        return;
+      }
+
+      const viewedPlayer = getViewedPlayer();
+      const controlledSeat = getControlledSeat();
+      const isPlacingHere = isMyTurn() && viewedPlayer.seat === controlledSeat && UI.selectedCardIdx !== null;
+
+      if (!isPlacingHere || !UI.hoverAnchor) {
+        ghostLayer.innerHTML = '';
+        renderPlacementToolbar();
+        return;
+      }
+
+      const card = viewedPlayer.display[UI.selectedCardIdx];
+      if (!card || card.type !== 'pattern') {
+        ghostLayer.innerHTML = '';
+        renderPlacementToolbar();
+        return;
+      }
+
+      const previewCells = getPlacementCoords(card, UI.hoverAnchor.q, UI.hoverAnchor.r, UI.rotation);
+      const previewValid = isSpatiallyValidPlacement(viewedPlayer.board, previewCells);
+      ghostLayer.innerHTML = buildGhostLayerMarkup(viewedPlayer, previewCells, previewValid);
+      renderPlacementToolbar();
+    }
+
+    function renderFocusBoard(viewedPlayer) {
+      const svg = document.getElementById('main-board-svg');
+      const controlledSeat = getControlledSeat();
+      const isPlacingHere = isMyTurn() && viewedPlayer.seat === controlledSeat && UI.selectedCardIdx !== null;
+      const isTargetingHere = UI.interactiveMode && viewedPlayer.seat === UI.interactiveMode.targetSeat;
+
+      svg.classList.toggle('interactive-board', !!(isPlacingHere || isTargetingHere));
+
+      let previewCells = null;
+      let previewValid = false;
+
+      if (isPlacingHere && UI.hoverAnchor) {
+        const card = viewedPlayer.display[UI.selectedCardIdx];
+        if (card && card.type === 'pattern') {
+          previewCells = getPlacementCoords(card, UI.hoverAnchor.q, UI.hoverAnchor.r, UI.rotation);
+          previewValid = isSpatiallyValidPlacement(viewedPlayer.board, previewCells);
+        }
+      }
+
+      svg.innerHTML = buildBoardSvgInnerHtml(viewedPlayer, {
+        interactive: true,
+        previewCells,
+        previewValid
+      });
+    }
+
+    function renderMiniPatternSvg(cells) {
+      const miniSize = 9.5;
+      const pixelPts = cells.map(c => ({ ...axialToPixel(c.q, c.r, miniSize), color: c.color }));
+      const xs = pixelPts.map(p => p.x);
+      const ys = pixelPts.map(p => p.y);
+      const minX = Math.min(...xs) - miniSize - 3;
+      const maxX = Math.max(...xs) + miniSize + 3;
+      const minY = Math.min(...ys) - miniSize - 3;
+      const maxY = Math.max(...ys) + miniSize + 3;
+      const w = maxX - minX;
+      const h = maxY - minY;
+
+      const polys = pixelPts.map(p => {
+        const meta = COLOR_META[p.color];
+        const pts = hexPolygonPoints(p.x, p.y, miniSize - 0.6);
+        return `<polygon points="${pts}" fill="${meta.fill}" stroke="#10131A" stroke-width="1.3" />`;
+      }).join('');
+
+      return `<svg viewBox="${minX.toFixed(1)} ${minY.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" class="w-full h-14 overflow-visible">${polys}</svg>`;
+    }
+
+    function renderFocusDisplay(viewedPlayer) {
+      const label = document.getElementById('displayOwnerLabel');
+      const controlledSeat = getControlledSeat();
+      const isMine = viewedPlayer.seat === controlledSeat;
+      label.textContent = isMine
+        ? `${viewedPlayer.name}'s Display (${viewedPlayer.display.length}/${viewedPlayer.maxDisplaySlots})`
+        : `${viewedPlayer.name}'s Display`;
+
+      const container = document.getElementById('focusDisplayCards');
+      container.className = `grid ${viewedPlayer.maxDisplaySlots === 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-2`;
+
+      container.innerHTML = viewedPlayer.display.map((card, idx) => {
+        const isSelected = isMine && UI.selectedCardIdx === idx;
+
+        if (card.type === 'pattern') {
+          const banned = isMine ? getActiveBannedColorFor(viewedPlayer.seat) : null;
+          const canAfford = isMine && !!computeTableauPayment(viewedPlayer.tableau, card, G.turnFlags.colorEcho, banned);
+          const tierBorder = card.points >= 7 ? 'border-sky-400/70' : card.points >= 5 ? 'border-indigo-400/50' : '';
+
+          return `
+            <button type="button" data-action="tap-display-card" data-owner-seat="${viewedPlayer.seat}" data-card-idx="${idx}"
+              class="game-card ${isSelected ? 'selected' : tierBorder} p-2 flex flex-col justify-between text-left min-h-[112px] relative">
+              <div class="flex items-center justify-between w-full gap-1">
+                <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono font-black text-[11px]">
+                  ${card.points + (card.locked ? 1 : 0)}pt
+                </span>
+                <div class="flex items-center gap-1">
+                  ${card.locked ? `<span class="text-[9px] px-1 rounded bg-indigo-500/30 text-indigo-200 font-bold">LOCK</span>` : ''}
+                  ${canAfford ? `<span class="w-2 h-2 rounded-full bg-emerald-400" title="Ready to place!"></span>` : ''}
+                </div>
+              </div>
+              <div class="my-auto py-1 flex items-center justify-center w-full">
+                ${renderMiniPatternSvg(card.cells)}
+              </div>
+              <div class="text-[10px] font-bold text-gray-200 truncate w-full text-center">${escapeHtml(card.name)}</div>
+            </button>
+          `;
+        } else {
+          return `
+            <button type="button" data-action="tap-display-card" data-owner-seat="${viewedPlayer.seat}" data-card-idx="${idx}"
+              class="game-card action-card ${isSelected ? 'selected' : ''} p-2 flex flex-col justify-between text-left min-h-[112px]">
+              <div class="flex items-center justify-between w-full">
+                <span class="px-1.5 py-0.5 rounded bg-indigo-500/30 text-indigo-200 font-extrabold text-[9px] uppercase tracking-wider">
+                  Action
+                </span>
+              </div>
+              <div class="space-y-1 my-auto">
+                <div class="text-[11px] font-extrabold text-white leading-tight">${escapeHtml(card.name)}</div>
+                <p class="text-[9.5px] text-gray-300 leading-snug line-clamp-3">${escapeHtml(card.desc)}</p>
+              </div>
+            </button>
+          `;
+        }
+      }).join('');
+    }
+
+    function renderPlacementToolbar() {
+      const bar = document.getElementById('placementControlsBar');
+      const me = G.players[getControlledSeat()];
+      const card = (me && UI.selectedCardIdx !== null) ? me.display[UI.selectedCardIdx] : null;
+
+      if (!isMyTurn() || !card || card.type !== 'pattern' || UI.viewMode !== 'focus') {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      document.getElementById('selectedPatternLabel').textContent = `${card.name} (${card.points + (card.locked ? 1 : 0)} pts)`;
+
+      const confirmBtn = document.getElementById('confirmPlaceBtn');
+      const hintText = document.getElementById('placementHintText');
+
+      if (!UI.hoverAnchor) {
+        hintText.textContent = 'Tap or drag across any hex on your board';
+        confirmBtn.disabled = true;
+      } else {
+        const coords = getPlacementCoords(card, UI.hoverAnchor.q, UI.hoverAnchor.r, UI.rotation);
+        const valid = isSpatiallyValidPlacement(me.board, coords);
+        if (valid) {
+          hintText.textContent = 'Valid spot! Tap Confirm or tap hex again.';
+          confirmBtn.disabled = false;
+        } else {
+          hintText.textContent = 'Tap/drag any hex to move • Rotate to fit';
+          confirmBtn.disabled = true;
+        }
+      }
+    }
+
+    function renderTableAllBoards() {
+      const grid = document.getElementById('tableBoardsGrid');
+      const active = getActivePlayer();
+
+      grid.innerHTML = G.players.map(p => {
+        const isTurn = p.seat === active.seat;
+        const boardSvg = buildBoardSvgInnerHtml(p, { interactive: false });
+
+        const miniCardsHtml = p.display.map(c => {
+          if (c.type === 'pattern') {
+            return `
+              <div class="flex-1 bg-[#10131A] border border-[#2C3446] rounded-lg p-1 flex flex-col items-center justify-between min-w-0">
+                <span class="text-[9px] font-mono font-bold text-sky-300">${c.points}pt</span>
+                <div class="w-full h-8 flex items-center justify-center">${renderMiniPatternSvg(c.cells)}</div>
+              </div>
+            `;
+          }
+          return `
+            <div class="flex-1 bg-[#1D2036] border border-indigo-500/40 rounded-lg p-1 flex flex-col items-center justify-center text-center min-w-0">
+              <span class="text-[8px] font-bold uppercase text-indigo-300">Action</span>
+              <span class="text-[9px] font-bold text-white leading-tight line-clamp-2">${escapeHtml(c.name)}</span>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div data-action="inspect-player" data-seat="${p.seat}"
+            class="bg-[#181C26] border ${isTurn ? 'border-sky-400' : 'border-[#2C3446]'} rounded-2xl p-2.5 space-y-2 hover:border-gray-500">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full ${isTurn ? 'bg-emerald-400' : 'bg-gray-600'}"></span>
+                <span class="font-extrabold text-white truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 font-mono text-xs">
+                <span class="text-gray-400">Tiles: <strong class="text-white">${p.tableau.length}</strong></span>
+                <span class="font-black text-sky-300">${p.score} pts</span>
+              </div>
+            </div>
+
+            <div class="w-full h-44 flex items-center justify-center">
+              <svg viewBox="-165 -150 330 300" class="w-full h-full max-w-[200px]">${boardSvg}</svg>
+            </div>
+
+            <div class="flex gap-1.5 h-12">
+              ${miniCardsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPersonalDock(me) {
+      document.getElementById('tableauOwnerTitle').textContent = net.mode === 'pass' ? `${me.name}'s Tableau` : 'Tableau';
+      document.getElementById('myTableauCount').textContent = `Total: ${me.tableau.length}`;
+
+      const turnActive = isMyTurn() && !me.tradedThisTurn;
+      const canTradeAny = turnActive && hasDuplicateStandardColor(me.tableau);
+      document.getElementById('tradeBtn').disabled = !canTradeAny;
+      document.getElementById('endTurnBtn').disabled = !isMyTurn() || !!G.pendingChoice;
+
+      const counts = { R: 0, Y: 0, G: 0, B: 0, W: 0 };
+      me.tableau.forEach(t => {
+        if (counts[t] !== undefined) counts[t]++;
+      });
+
+      const slots = ['R', 'Y', 'G', 'B', 'W'];
+      const container = document.getElementById('myTableauTokens');
+
+      container.innerHTML = slots.map(color => {
+        const meta = COLOR_META[color];
+        const qty = counts[color];
+        const isTradableSlot = color !== 'W' && turnActive && qty >= 2;
+        const hasTokens = qty > 0;
+
+        return `
+          <button type="button"
+            ${isTradableSlot ? `data-action="open-trade" data-color="${color}"` : 'disabled'}
+            class="btn-tactile flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-colors ${
+              isTradableSlot
+                ? 'bg-[#232938] border-sky-400/80 shadow-sm'
+                : hasTokens
+                  ? 'bg-[#10131A] border-[#2C3446] opacity-100'
+                  : 'bg-[#10131A]/60 border-[#222836] opacity-55'
+            }">
+            <div class="flex items-center justify-center">
+              <svg class="w-6 h-6 shrink-0" viewBox="0 0 100 100">
+                <polygon points="50,4 93,27 93,73 50,96 7,73 7,27" fill="${meta.fill}" stroke="${meta.stroke}" stroke-width="7" />
+              </svg>
+              <span class="ml-1 font-mono text-xs font-black ${hasTokens ? 'text-white' : 'text-gray-500'}">×${qty}</span>
+            </div>
+            <div class="mt-0.5 flex items-center gap-1">
+              <span class="text-[9px] font-extrabold uppercase tracking-wider ${meta.text}">${meta.name}</span>
+              ${isTradableSlot ? `<span class="text-[8px] font-black text-sky-300">2→1</span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function hasDuplicateStandardColor(tableau) {
+      const counts = { R: 0, Y: 0, G: 0, B: 0 };
+      for (const t of tableau) {
+        if (counts[t] !== undefined) {
+          counts[t]++;
+          if (counts[t] >= 2) return true;
+        }
+      }
+      return false;
+    }
+
+    // ---------- 13. INTERACTIVE CARD & BOARD TOUCH/DRAG HANDLERS ----------
+    function handleDisplayCardTap(ownerSeat, cardIdx) {
+      if (!isMyTurn()) {
+        showToast(`Wait for ${G.players[G.turn].name}'s turn!`, 'info');
+        return;
+      }
+      const controlledSeat = getControlledSeat();
+      if (ownerSeat !== controlledSeat) {
+        UI.inspectSeat = controlledSeat;
+        render();
+        return;
+      }
+
+      const me = G.players[controlledSeat];
+      const card = me.display[cardIdx];
+      if (!card) return;
+
+      if (card.type === 'pattern') {
+        const banned = getActiveBannedColorFor(me.seat);
+        if (banned && card.cells.some(c => c.color === banned)) {
+          showToast(`${COLOR_META[banned].name} patterns are blocked this turn!`, 'error');
+          return;
+        }
+        const payment = computeTableauPayment(me.tableau, card, G.turnFlags.colorEcho, banned);
+        if (!payment) {
+          showToast(`Need matching tiles in your tableau for ${card.name}.`, 'error');
+          return;
+        }
+
+        if (UI.selectedCardIdx === cardIdx) {
+          clearPatternSelection();
+        } else {
+          UI.selectedCardIdx = cardIdx;
+          UI.rotation = 0;
+          const autoFit = canPatternFitAnywhereOnBoard(me.board, card);
+          UI.hoverAnchor = autoFit ? { q: autoFit.anchorQ, r: autoFit.anchorR } : { q: 0, r: 0 };
+          if (autoFit) UI.rotation = autoFit.rot;
+          render();
+        }
+      } else if (card.type === 'action') {
+        clearPatternSelection();
+        initiateHeldActionCardUI(me, card);
+      }
+    }
+
+    function handleHexTap(q, r) {
+      if (!G || !isMyTurn()) return;
+      const controlledSeat = getControlledSeat();
+      const viewed = getViewedPlayer();
+
+      if (UI.interactiveMode && UI.interactiveMode.type === 'sabotage_drop') {
+        const mode = UI.interactiveMode;
+        if (viewed.seat !== mode.targetSeat) return;
+        const target = G.players[mode.targetSeat];
+        if (target.board[hexKey(q, r)] || mode.placements.some(p => p.q === q && p.r === r)) {
+          showToast('Pick an empty hex on opponent\'s board!', 'error');
+          return;
+        }
+        const nextToken = mode.tokens[mode.placements.length];
+        mode.placements.push({ q, r, color: nextToken });
+
+        if (mode.placements.length >= mode.tokens.length) {
+          const payload = {
+            cardUid: mode.cardUid,
+            params: { targetSeat: mode.targetSeat, placements: mode.placements }
+          };
+          UI.interactiveMode = null;
+          UI.inspectSeat = controlledSeat;
+          dispatchGameAction('PLAY_ACTION', payload);
+        } else {
+          mode.prompt = `Tap 1 more empty hex on ${target.name}'s grid (${COLOR_META[mode.tokens[1]].name})`;
+          render();
+        }
+        return;
+      }
+
+      if (UI.selectedCardIdx !== null && viewed.seat === controlledSeat) {
+        const card = viewed.display[UI.selectedCardIdx];
+        if (!card || card.type !== 'pattern') return;
+
+        if (UI.hoverAnchor && UI.hoverAnchor.q === q && UI.hoverAnchor.r === r) {
+          const coords = getPlacementCoords(card, q, r, UI.rotation);
+          if (isSpatiallyValidPlacement(viewed.board, coords)) {
+            confirmPatternPlacement();
+            return;
+          }
+        }
+        UI.hoverAnchor = { q, r };
+        updateGhostPreviewOnly();
+      }
+    }
+
+    // Screen-to-Hex conversion strictly scoped to #main-board-svg
+    function findNearestBoardHexFromClientPoint(clientX, clientY) {
+      const svg = document.getElementById('main-board-svg');
+      if (!svg) return null;
+
+      const ctm = svg.getScreenCTM();
+      if (ctm) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const svgPt = pt.matrixTransform(ctm.inverse());
+        const exactHex = pixelToAxial(svgPt.x, svgPt.y, HEX_SIZE);
+        if (exactHex) return exactHex;
+      }
+
+      const rect = svg.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const vbW = 330;
+        const vbH = 300;
+        const scale = Math.min(rect.width / vbW, rect.height / vbH);
+        const offsetX = (rect.width - vbW * scale) / 2;
+        const offsetY = (rect.height - vbH * scale) / 2;
+        const svgX = -165 + (clientX - rect.left - offsetX) / scale;
+        const svgY = -150 + (clientY - rect.top - offsetY) / scale;
+        const rectHex = pixelToAxial(svgX, svgY, HEX_SIZE);
+        if (rectHex) return rectHex;
+      }
+
+      return null;
+    }
+
+    function updateAnchorFromPoint(clientX, clientY) {
+      const targetHex = findNearestBoardHexFromClientPoint(clientX, clientY);
+      if (!targetHex) return;
+      if (!UI.hoverAnchor || UI.hoverAnchor.q !== targetHex.q || UI.hoverAnchor.r !== targetHex.r) {
+        UI.hoverAnchor = { q: targetHex.q, r: targetHex.r };
+        UI.dragMoved = true;
+        updateGhostPreviewOnly();
+      }
+    }
+
+    function isBoardInteractiveNow() {
+      if (!G || !isMyTurn() || UI.viewMode !== 'focus') return false;
+      const viewed = getViewedPlayer();
+      const isPlacing = viewed.seat === getControlledSeat() && UI.selectedCardIdx !== null;
+      const isTargeting = UI.interactiveMode && viewed.seat === UI.interactiveMode.targetSeat;
+      return !!(isPlacing || isTargeting);
+    }
+
+    const mainBoardSvgEl = document.getElementById('main-board-svg');
+
+    mainBoardSvgEl.addEventListener('pointerdown', (e) => {
+      if (!isBoardInteractiveNow()) return;
+      const targetHex = findNearestBoardHexFromClientPoint(e.clientX, e.clientY);
+      if (!targetHex) return;
+
+      if (e.cancelable) e.preventDefault();
+      UI.isDraggingAnchor = true;
+      UI.dragMoved = false;
+
+      if (e.target && e.target.hasPointerCapture && e.target.hasPointerCapture(e.pointerId)) {
+        try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+
+      if (UI.selectedCardIdx !== null && (!UI.hoverAnchor || UI.hoverAnchor.q !== targetHex.q || UI.hoverAnchor.r !== targetHex.r)) {
+        UI.hoverAnchor = { q: targetHex.q, r: targetHex.r };
+        UI.dragMoved = true;
+        updateGhostPreviewOnly();
+      }
+    }, { passive: false });
+
+    mainBoardSvgEl.addEventListener('pointermove', (e) => {
+      if (!UI.isDraggingAnchor || !isBoardInteractiveNow()) return;
+      if (e.cancelable) e.preventDefault();
+      updateAnchorFromPoint(e.clientX, e.clientY);
+    }, { passive: false });
+
+    window.addEventListener('pointerup', () => {
+      UI.isDraggingAnchor = false;
+    });
+    window.addEventListener('pointercancel', () => {
+      UI.isDraggingAnchor = false;
+    });
+
+    mainBoardSvgEl.addEventListener('touchstart', (e) => {
+      if (!isBoardInteractiveNow()) return;
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      const targetHex = findNearestBoardHexFromClientPoint(touch.clientX, touch.clientY);
+      if (!targetHex) return;
+
+      if (e.cancelable) e.preventDefault();
+      UI.isDraggingAnchor = true;
+      if (UI.selectedCardIdx !== null && (!UI.hoverAnchor || UI.hoverAnchor.q !== targetHex.q || UI.hoverAnchor.r !== targetHex.r)) {
+        UI.hoverAnchor = { q: targetHex.q, r: targetHex.r };
+        UI.dragMoved = true;
+        updateGhostPreviewOnly();
+      }
+    }, { passive: false });
+
+    mainBoardSvgEl.addEventListener('touchmove', (e) => {
+      if (!UI.isDraggingAnchor || !isBoardInteractiveNow()) return;
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      if (e.cancelable) e.preventDefault();
+      updateAnchorFromPoint(touch.clientX, touch.clientY);
+    }, { passive: false });
+
+    mainBoardSvgEl.addEventListener('touchend', () => {
+      UI.isDraggingAnchor = false;
+    });
+
+    function rotateSelectedPattern(dir = 1) {
+      UI.rotation = (((UI.rotation + dir) % 6) + 6) % 6;
+      updateGhostPreviewOnly();
+    }
+
+    function clearPatternSelection() {
+      UI.selectedCardIdx = null;
+      UI.hoverAnchor = null;
+      UI.rotation = 0;
+      render();
+    }
+
+    function confirmPatternPlacement() {
+      if (!isMyTurn() || UI.selectedCardIdx === null || !UI.hoverAnchor) return;
+      const me = G.players[getControlledSeat()];
+      const card = me.display[UI.selectedCardIdx];
+      if (!card) return;
+
+      const cardUid = card.uid;
+      const { q, r } = UI.hoverAnchor;
+      const rot = UI.rotation;
+
+      clearPatternSelection();
+      dispatchGameAction('PLACE_PATTERN', {
+        cardUid,
+        anchorQ: q,
+        anchorR: r,
+        rotation: rot
+      });
+    }
+
+    function cancelInteractiveAction() {
+      UI.interactiveMode = null;
+      UI.inspectSeat = G.turn;
+      render();
+    }
+
+    function handleEndTurnClick() {
+      if (!isMyTurn()) return;
+      clearPatternSelection();
+      dispatchGameAction('END_TURN', {});
+    }
+
+    // ---------- 14. ACTION CARD & TWIST MODALS ----------
+    function initiateHeldActionCardUI(me, card) {
+      const effectiveKey = card.key === 'mirror_move'
+        ? (G.lastActionCard ? G.lastActionCard.key : 'mirror_fallback_draw')
+        : card.key;
+
+      if (effectiveKey === 'mirror_fallback_draw' || effectiveKey === 'grid_reset' || effectiveKey === 'edge_bonus' || effectiveKey === 'skip_score') {
+        dispatchGameAction('PLAY_ACTION', { cardUid: card.uid });
+        return;
+      }
+
+      if (effectiveKey === 'double_draft') {
+        if (G.bag.length < 2) {
+          showToast('Not enough tiles in bag for Double Draft!', 'error');
+          return;
+        }
+        const idx1 = Math.floor(Math.random() * G.bag.length);
+        const t1 = G.bag[idx1];
+        let idx2 = Math.floor(Math.random() * G.bag.length);
+        if (idx2 === idx1) idx2 = (idx1 + 1) % G.bag.length;
+        const t2 = G.bag[idx2];
+
+        openModal(`
+          <h3 class="text-base font-black text-white">Double Draft</h3>
+          <p class="text-xs text-gray-300">Pick 1 token to keep in your tableau (the other returns to the bag):</p>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button type="button" data-action="action-choice" data-card-uid="${card.uid}" data-params='${JSON.stringify({ keepToken: t1 })}'
+              class="btn-tactile p-4 rounded-xl bg-[#10131A] border-2 border-[#2C3446] hover:border-sky-400 flex flex-col items-center gap-2">
+              <span class="w-8 h-8 rounded-full ${COLOR_META[t1].bg}"></span>
+              <span class="font-extrabold text-sm text-white">${COLOR_META[t1].name}</span>
+            </button>
+            <button type="button" data-action="action-choice" data-card-uid="${card.uid}" data-params='${JSON.stringify({ keepToken: t2 })}'
+              class="btn-tactile p-4 rounded-xl bg-[#10131A] border-2 border-[#2C3446] hover:border-sky-400 flex flex-col items-center gap-2">
+              <span class="w-8 h-8 rounded-full ${COLOR_META[t2].bg}"></span>
+              <span class="font-extrabold text-sm text-white">${COLOR_META[t2].name}</span>
+            </button>
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-2 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+        return;
+      }
+
+      if (effectiveKey === 'color_block' || effectiveKey === 'color_echo') {
+        const title = effectiveKey === 'color_block' ? 'Color Block' : 'Color Echo';
+        const subtitle = effectiveKey === 'color_block'
+          ? 'Choose a color opponents cannot complete until your next turn:'
+          : 'Declare a color to substitute 1 required hex on your next pattern:';
+
+        openModal(`
+          <h3 class="text-base font-black text-white">${title}</h3>
+          <p class="text-xs text-gray-300">${subtitle}</p>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            ${['R', 'Y', 'G', 'B'].map(c => `
+              <button type="button" data-action="action-choice" data-card-uid="${card.uid}" data-params='${JSON.stringify({ color: c })}'
+                class="btn-tactile p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center gap-2.5">
+                <span class="w-5 h-5 rounded-full ${COLOR_META[c].bg}"></span>
+                <span class="font-extrabold text-sm text-white">${COLOR_META[c].name}</span>
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-2 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+        return;
+      }
+
+      if (effectiveKey === 'pattern_lock') {
+        const patterns = me.display.filter(c => c.type === 'pattern' && !c.locked);
+        if (patterns.length === 0) {
+          showToast('No unlocked Pattern cards in your display!', 'error');
+          return;
+        }
+        openModal(`
+          <h3 class="text-base font-black text-white">Pattern Lock</h3>
+          <p class="text-xs text-gray-300">Select a Pattern card to protect (+1 pt when completed):</p>
+          <div class="space-y-2">
+            ${patterns.map(p => `
+              <button type="button" data-action="action-choice" data-card-uid="${card.uid}" data-params='${JSON.stringify({ targetPatternUid: p.uid })}'
+                class="btn-tactile w-full p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center justify-between text-xs">
+                <span class="font-extrabold text-white">${escapeHtml(p.name)}</span>
+                <span class="font-mono font-bold text-sky-300">${p.points} → ${p.points + 1} pts</span>
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-2 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+        return;
+      }
+
+      if (effectiveKey === 'card_purge') {
+        const others = me.display.filter(c => c.uid !== card.uid);
+        if (others.length === 0) {
+          showToast('No other cards in your display to discard!', 'error');
+          return;
+        }
+        openModal(`
+          <h3 class="text-base font-black text-white">Card Purge</h3>
+          <p class="text-xs text-gray-300">Choose 1 card from your display to discard and replace:</p>
+          <div class="space-y-2">
+            ${others.map(c => `
+              <button type="button" data-action="action-choice" data-card-uid="${card.uid}" data-params='${JSON.stringify({ discardCardUid: c.uid })}'
+                class="btn-tactile w-full p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center justify-between text-xs">
+                <span class="font-extrabold text-white">${escapeHtml(c.name)}</span>
+                <span class="text-gray-400 uppercase text-[10px]">${c.type}</span>
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-2 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+        return;
+      }
+
+      if (effectiveKey === 'display_swap') {
+        const myOthers = me.display.filter(c => c.uid !== card.uid);
+        const opponents = G.players.filter(p => p.seat !== me.seat && p.display.some(c => !c.locked));
+        if (myOthers.length === 0 || opponents.length === 0) {
+          showToast('No valid cards available to swap!', 'error');
+          return;
+        }
+
+        openModal(`
+          <h3 class="text-base font-black text-white">Display Swap</h3>
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="font-bold text-gray-400 mb-1">1. Pick Your Card to Give:</div>
+              <select id="swapMyCardSelect" class="w-full p-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white font-bold">
+                ${myOthers.map(c => `<option value="${c.uid}">${escapeHtml(c.name)} (${c.type})</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <div class="font-bold text-gray-400 mb-1">2. Pick Opponent's Card to Take:</div>
+              <select id="swapOppCardSelect" class="w-full p-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white font-bold">
+                ${opponents.flatMap(opp => opp.display.filter(c => !c.locked).map(c =>
+                  `<option value="${opp.seat}::${c.uid}">${escapeHtml(opp.name)} — ${escapeHtml(c.name)} (${c.type})</option>`
+                )).join('')}
+              </select>
+            </div>
+            <button type="button" data-action="submit-display-swap" data-card-uid="${card.uid}"
+              class="btn-tactile w-full py-3 rounded-xl bg-sky-400 text-gray-950 font-black uppercase">
+              Confirm Swap
+            </button>
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-1.5 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+        return;
+      }
+
+      if (effectiveKey === 'sabotage_drop') {
+        const opponents = G.players.filter(p => p.seat !== me.seat);
+        if (G.bag.length < 2) {
+          showToast('Not enough tiles in bag for Sabotage Drop!', 'error');
+          return;
+        }
+        openModal(`
+          <h3 class="text-base font-black text-white">Sabotage Drop</h3>
+          <p class="text-xs text-gray-300">Choose an opponent whose grid will receive 2 random blocker tiles:</p>
+          <div class="space-y-2">
+            ${opponents.map(opp => `
+              <button type="button" data-action="begin-sabotage" data-card-uid="${card.uid}" data-target-seat="${opp.seat}"
+                class="btn-tactile w-full p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center justify-between text-xs">
+                <span class="font-extrabold text-white">${escapeHtml(opp.name)}</span>
+                <span class="text-gray-400">${37 - Object.keys(opp.board).length} empty spaces</span>
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" data-action="close-modal" class="w-full py-2 text-xs font-bold text-gray-400">Cancel</button>
+        `);
+      }
+    }
+
+    function submitDisplaySwap(cardUid) {
+      const mySwapCardUid = document.getElementById('swapMyCardSelect').value;
+      const [targetSeatStr, targetCardUid] = document.getElementById('swapOppCardSelect').value.split('::');
+      closeModal();
+      dispatchGameAction('PLAY_ACTION', {
+        cardUid,
+        params: { mySwapCardUid, targetSeat: Number(targetSeatStr), targetCardUid }
+      });
+    }
+
+    function beginSabotageBoardSelect(cardUid, targetSeat) {
+      closeModal();
+      const target = G.players[targetSeat];
+      const t1 = G.bag[Math.floor(Math.random() * G.bag.length)];
+      const t2 = G.bag[Math.floor(Math.random() * G.bag.length)];
+
+      UI.interactiveMode = {
+        type: 'sabotage_drop',
+        cardUid,
+        targetSeat,
+        targetName: target.name,
+        tokens: [t1, t2],
+        placements: [],
+        prompt: `Tap 2 empty hexes on ${target.name}'s grid (${COLOR_META[t1].name} & ${COLOR_META[t2].name})`
+      };
+      UI.inspectSeat = targetSeat;
+      if (UI.viewMode === 'table') {
+        setBoardViewMode('focus');
+      } else {
+        render();
+      }
+    }
+
+    function openTradeModal(preselectedGiveColor = null) {
+      const me = G.players[getControlledSeat()];
+      if (!me || !isMyTurn() || me.tradedThisTurn) return;
+
+      const counts = { R: 0, Y: 0, G: 0, B: 0 };
+      me.tableau.forEach(t => { if (counts[t] !== undefined) counts[t]++; });
+      const tradable = Object.keys(counts).filter(c => counts[c] >= 2);
+      if (tradable.length === 0) return;
+
+      const selectedGive = (preselectedGiveColor && tradable.includes(preselectedGiveColor))
+        ? preselectedGiveColor
+        : tradable[0];
+      const defaultGet = ['R', 'Y', 'G', 'B'].find(c => c !== selectedGive) || 'R';
+
+      openModal(`
+        <h3 class="text-base font-black text-white">2-for-1 Color Trade</h3>
+        <p class="text-xs text-gray-300">Return 2 identical non-Wild tokens to take 1 standard color from the bag:</p>
+        <div class="space-y-3 text-xs">
+          <div>
+            <div class="font-bold text-gray-400 mb-1">Give 2 Identical Tokens:</div>
+            <select id="tradeGiveSelect" class="w-full p-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white font-bold">
+              ${tradable.map(c => `<option value="${c}" ${c === selectedGive ? 'selected' : ''}>2× ${COLOR_META[c].name} (You have ${counts[c]})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <div class="font-bold text-gray-400 mb-1">Receive 1 Standard Color:</div>
+            <select id="tradeGetSelect" class="w-full p-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] text-white font-bold">
+              ${['R', 'Y', 'G', 'B'].map(c => `<option value="${c}" ${c === defaultGet ? 'selected' : ''}>1× ${COLOR_META[c].name}</option>`).join('')}
+            </select>
+          </div>
+          <button type="button" data-action="submit-trade"
+            class="btn-tactile w-full py-3 rounded-xl bg-sky-400 text-gray-950 font-black uppercase">
+            Execute Trade
+          </button>
+        </div>
+        <button type="button" data-action="close-modal" class="w-full py-1.5 text-xs font-bold text-gray-400">Cancel</button>
+      `);
+    }
+
+    function submitTradeModal() {
+      const giveColor = document.getElementById('tradeGiveSelect').value;
+      const getColor = document.getElementById('tradeGetSelect').value;
+      if (giveColor === getColor) {
+        showToast('Pick a different color to receive!', 'error');
+        return;
+      }
+      closeModal();
+      dispatchGameAction('TRADE_TOKENS', { giveColor, getColor });
+    }
+
+    function openPendingTwistModal(pending) {
+      if (!document.getElementById('modalBackdrop').classList.contains('hidden')) return;
+      const controlledSeat = getControlledSeat();
+
+      if (pending.key === 'steal_tile') {
+        const opponents = G.players.filter(p => p.seat !== controlledSeat && p.tableau.some(t => t !== 'W'));
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist</div>
+          <h3 class="text-base font-black text-white">Steal Tile</h3>
+          <p class="text-xs text-gray-300">Choose 1 non-Wild token from an opponent's tableau:</p>
+          <div class="space-y-2">
+            ${opponents.flatMap(opp => {
+              const uniqueNonWilds = [...new Set(opp.tableau.filter(t => t !== 'W'))];
+              return uniqueNonWilds.map(c => `
+                <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ targetSeat: opp.seat, color: c })}'
+                  class="btn-tactile w-full p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center justify-between text-xs">
+                  <span class="font-bold text-white">${escapeHtml(opp.name)}</span>
+                  <span class="font-extrabold ${COLOR_META[c].text}">Steal 1 ${COLOR_META[c].name}</span>
+                </button>
+              `);
+            }).join('')}
+          </div>
+        `);
+      } else if (pending.key === 'targeted_discard') {
+        const opponents = G.players.filter(p => p.seat !== controlledSeat && p.display.some(c => !c.locked));
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist</div>
+          <h3 class="text-base font-black text-white">Targeted Discard</h3>
+          <p class="text-xs text-gray-300">Force an opponent to discard 1 card from their display:</p>
+          <div class="space-y-2">
+            ${opponents.flatMap(opp => opp.display.filter(c => !c.locked).map(c => `
+              <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ targetSeat: opp.seat, targetCardUid: c.uid })}'
+                class="btn-tactile w-full p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center justify-between text-xs">
+                <span class="font-bold text-white">${escapeHtml(opp.name)}</span>
+                <span class="text-sky-300 font-bold">Discard ${escapeHtml(c.name)}</span>
+              </button>
+            `)).join('')}
+          </div>
+        `);
+      } else if (pending.key === 'color_ban') {
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist</div>
+          <h3 class="text-base font-black text-white">Color Ban</h3>
+          <p class="text-xs text-gray-300">Choose a color opponents cannot complete until your next turn:</p>
+          <div class="grid grid-cols-2 gap-2">
+            ${['R', 'Y', 'G', 'B'].map(c => `
+              <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ color: c })}'
+                class="btn-tactile p-3 rounded-xl bg-[#10131A] border border-[#2C3446] hover:border-sky-400 flex items-center gap-2">
+                <span class="w-4 h-4 rounded-full ${COLOR_META[c].bg}"></span>
+                <span class="font-extrabold text-sm text-white">${COLOR_META[c].name}</span>
+              </button>
+            `).join('')}
+          </div>
+        `);
+      } else if (pending.key === 'force_draw') {
+        const tok = pending.drawnToken;
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist</div>
+          <h3 class="text-base font-black text-white">Force Draw</h3>
+          <p class="text-xs text-gray-300">You drew <strong class="${COLOR_META[tok].text}">${COLOR_META[tok].name}</strong>. Keep it or return it for 1 random replacement?</p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ keep: true })}'
+              class="btn-tactile py-3 rounded-xl bg-emerald-400 text-gray-950 font-black text-xs uppercase">
+              Keep ${COLOR_META[tok].name}
+            </button>
+            <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ keep: false })}'
+              class="btn-tactile py-3 rounded-xl bg-[#232938] border border-[#3B465E] text-white font-bold text-xs uppercase">
+              Return &amp; Redraw
+            </button>
+          </div>
+        `);
+      } else if (pending.key === 'peek_reorder') {
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist</div>
+          <h3 class="text-base font-black text-white">Peek &amp; Reorder</h3>
+          <p class="text-xs text-gray-300">Top ${pending.topCards.length} cards of the deck:</p>
+          <div class="space-y-1.5">
+            ${pending.topCards.map((c, i) => `
+              <div class="p-2.5 rounded-xl bg-[#10131A] border border-[#2C3446] flex items-center justify-between text-xs">
+                <span class="font-bold text-white">#${i + 1}: ${escapeHtml(c.name)}</span>
+                <span class="text-[10px] uppercase text-gray-400">${c.type}</span>
+              </div>
+            `).join('')}
+          </div>
+          <button type="button" data-action="twist-choice" data-payload='{}'
+            class="btn-tactile w-full py-3 rounded-xl bg-sky-400 text-gray-950 font-black text-xs uppercase">
+            Done Peeking
+          </button>
+        `);
+      } else if (pending.key === 'color_surge') {
+        const move = pending.validMoves[0];
+        openModal(`
+          <div class="text-xs font-bold uppercase text-sky-300">Instant Twist — Color Surge!</div>
+          <h3 class="text-base font-black text-white">Complete ${escapeHtml(move.patternName)}!</h3>
+          <p class="text-xs text-gray-300">Placing 1 <strong class="${COLOR_META[move.color].text}">${COLOR_META[move.color].name}</strong> tile on your grid immediately completes <strong>${escapeHtml(move.patternName)}</strong>!</p>
+          <button type="button" data-action="twist-choice" data-payload='${JSON.stringify({ q: move.q, r: move.r, color: move.color, patternUid: move.patternUid })}'
+            class="btn-tactile w-full py-3 rounded-xl bg-emerald-400 text-gray-950 font-black text-xs uppercase">
+            Place &amp; Score Now!
+          </button>
+        `);
+      }
+    }
+
+    // ---------- 15. RULES, LOG, BACK-TO-LOBBY & VICTORY MODALS ----------
+    function openModal(innerHtml) {
+      const backdrop = document.getElementById('modalBackdrop');
+      document.getElementById('modalContent').innerHTML = innerHtml;
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.add('hidden');
+    }
+
+    function openConfirmBackToLobbyModal() {
+      openModal(`
+        <h3 class="text-base font-black text-white">Leave Current Match?</h3>
+        <p class="text-xs text-gray-300">Returning to the lobby will end this match session.</p>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button type="button" data-action="close-modal"
+            class="btn-tactile py-2.5 rounded-xl bg-[#232938] border border-[#3B465E] text-white font-bold text-xs uppercase">
+            Stay in Game
+          </button>
+          <button type="button" data-action="back-to-lobby"
+            class="btn-tactile py-2.5 rounded-xl bg-red-500 text-white font-black text-xs uppercase">
+            Leave Match
+          </button>
+        </div>
+      `);
+    }
+
+    function openRulesModal() {
+      openModal(`
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-black text-white">How to Play Color Hex</h2>
+          <button type="button" data-action="close-modal" class="text-gray-400 hover:text-white font-bold text-sm px-2">✕</button>
+        </div>
+        <div class="space-y-3 text-xs text-gray-300 leading-relaxed">
+          <div class="p-3 rounded-xl bg-[#10131A] border border-[#2C3446] space-y-1">
+            <div class="font-extrabold text-sky-300 uppercase">Turn Sequence</div>
+            <p><strong>1. Draw:</strong> Automatically draw 1 random hex token into your tableau.</p>
+            <p><strong>2. Trade (Optional, 1/turn):</strong> Return 2 identical non-Wild color tokens to take 1 standard color from the bag.</p>
+            <p><strong>3. Play (Unlimited):</strong> Complete face-up Pattern cards onto your 37-hex board (tap or drag any hex to position, rotate in 60° steps, <strong>no mirroring</strong>; Wilds match any color) and/or activate held Action cards. Anytime your tableau hits <strong>0 tokens</strong>, immediately draw 3 new tokens!</p>
+            <p><strong>4. Refill &amp; End Turn:</strong> Tap <em>End Turn (Refill to 3)</em>. Instant Twist cards fire immediately (or reshuffle if unplayable) and are replaced until all slots hold Pattern or Action cards.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-[#10131A] border border-[#2C3446] space-y-1">
+            <div class="font-extrabold text-sky-300 uppercase">Endgame &amp; Scoring</div>
+            <p>• Patterns score <strong>1 point per hex</strong> (2 to 8 pts) plus any active Edge (+2) or Lock (+1) bonuses.</p>
+            <p>• Tiles placed onto your grid lock permanently (unless cleared by <em>Grid Reset</em>).</p>
+            <p>• If a player finishes refilling at turn end and <strong>none</strong> of their Pattern cards can fit anywhere on their grid, the <strong>Final Round</strong> triggers—every other player takes 1 final turn!</p>
+          </div>
+        </div>
+        <button type="button" data-action="close-modal" class="btn-tactile w-full py-2.5 rounded-xl bg-sky-400 text-gray-950 font-black text-xs uppercase">Got It</button>
+      `);
+    }
+
+    function openLogModal() {
+      if (!G) return;
+      const entries = [...G.log].reverse().map(line =>
+        `<div class="py-1.5 px-2.5 rounded-lg bg-[#10131A] border border-[#2C3446] text-xs text-gray-200">${escapeHtml(line)}</div>`
+      ).join('');
+      openModal(`
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">Match Action Log</h2>
+          <button type="button" data-action="close-modal" class="text-gray-400 hover:text-white font-bold text-sm px-2">✕</button>
+        </div>
+        <div class="space-y-1.5 max-h-80 overflow-y-auto">${entries || '<p class="text-xs text-gray-400">No actions yet.</p>'}</div>
+        <button type="button" data-action="close-modal" class="btn-tactile w-full py-2.5 rounded-xl bg-[#232938] text-white font-bold text-xs uppercase">Close</button>
+      `);
+    }
+
+    function openVictoryModal() {
+      const sorted = [...G.players].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (b.tableau.length !== a.tableau.length) return b.tableau.length - a.tableau.length;
+        return Object.keys(b.board).length - Object.keys(a.board).length;
+      });
+
+      openModal(`
+        <div class="text-center space-y-1">
+          <div class="text-xs font-black uppercase tracking-widest text-sky-300">Final Standings</div>
+          <h2 class="text-2xl font-black text-white">${escapeHtml(sorted[0].name)} Wins!</h2>
+        </div>
+        <div class="space-y-2">
+          ${sorted.map((p, idx) => `
+            <div class="p-3 rounded-xl bg-[#10131A] border ${idx === 0 ? 'border-sky-400' : 'border-[#2C3446]'} flex items-center justify-between">
+              <div>
+                <div class="text-sm font-black text-white">#${idx + 1} ${escapeHtml(p.name)}</div>
+                <div class="text-[11px] text-gray-400">Tableau: ${p.tableau.length} tiles • Grid: ${Object.keys(p.board).length}/37</div>
+              </div>
+              <div class="font-mono text-xl font-black text-sky-300">${p.score} pts</div>
+            </div>
+          `).join('')}
+        </div>
+        <button type="button" data-action="back-to-lobby" class="btn-tactile w-full py-3 rounded-xl bg-sky-400 text-gray-950 font-black text-xs uppercase tracking-wider">
+          New Game / Back to Lobby
+        </button>
+      `);
+    }
+
+    // ---------- 16. UNIFIED GLOBAL CLICK ROUTER (ZERO INLINE ONCLICK) ----------
+    function handleGlobalClick(e) {
+      const target = e.target.closest('[data-action]');
+      if (!target || target.disabled) return;
+
+      const action = target.getAttribute('data-action');
+
+      switch (action) {
+        case 'switch-lobby-tab':
+          switchLobbyTab(target.getAttribute('data-tab'));
+          break;
+        case 'select-bot-count':
+          selectBotCount(Number(target.getAttribute('data-count')));
+          break;
+        case 'select-pass-count':
+          selectPassCount(Number(target.getAttribute('data-count')));
+          break;
+        case 'start-solo':
+          startSoloGame();
+          break;
+        case 'start-pass':
+          startPassAndPlayGame();
+          break;
+        case 'host-p2p':
+          hostPeerRoom();
+          break;
+        case 'join-p2p':
+          joinPeerRoom();
+          break;
+        case 'copy-room-code':
+          copyRoomCode();
+          break;
+        case 'start-p2p':
+          hostStartMultiplayerGame();
+          break;
+        case 'leave-p2p':
+          leavePeerRoom();
+          break;
+        case 'confirm-back-lobby':
+          openConfirmBackToLobbyModal();
+          break;
+        case 'back-to-lobby':
+          returnToLobbyScreen();
+          break;
+        case 'sync-state':
+          manualSyncRequest();
+          break;
+        case 'open-rules':
+          openRulesModal();
+          break;
+        case 'open-log':
+          openLogModal();
+          break;
+        case 'close-modal':
+          closeModal();
+          break;
+        case 'set-view-mode':
+          setBoardViewMode(target.getAttribute('data-mode'));
+          break;
+        case 'inspect-player':
+          inspectPlayerSeat(Number(target.getAttribute('data-seat')));
+          break;
+        case 'back-to-active-board':
+          returnToActivePlayer();
+          break;
+        case 'cancel-interactive':
+          cancelInteractiveAction();
+          break;
+        case 'tap-hex': {
+          if (UI.dragMoved) {
+            UI.dragMoved = false;
+            return;
+          }
+          handleHexTap(Number(target.getAttribute('data-q')), Number(target.getAttribute('data-r')));
+          break;
+        }
+        case 'tap-display-card':
+          handleDisplayCardTap(Number(target.getAttribute('data-owner-seat')), Number(target.getAttribute('data-card-idx')));
+          break;
+        case 'rotate-pattern':
+          rotateSelectedPattern(Number(target.getAttribute('data-dir') || 1));
+          break;
+        case 'confirm-placement':
+          confirmPatternPlacement();
+          break;
+        case 'cancel-placement':
+          clearPatternSelection();
+          break;
+        case 'open-trade':
+          openTradeModal(target.getAttribute('data-color') || null);
+          break;
+        case 'submit-trade':
+          submitTradeModal();
+          break;
+        case 'end-turn':
+          handleEndTurnClick();
+          break;
+        case 'action-choice': {
+          const cardUid = target.getAttribute('data-card-uid');
+          const params = JSON.parse(target.getAttribute('data-params') || '{}');
+          closeModal();
+          dispatchGameAction('PLAY_ACTION', { cardUid, params });
+          break;
+        }
+        case 'submit-display-swap':
+          submitDisplaySwap(target.getAttribute('data-card-uid'));
+          break;
+        case 'begin-sabotage':
+          beginSabotageBoardSelect(target.getAttribute('data-card-uid'), Number(target.getAttribute('data-target-seat')));
+          break;
+        case 'twist-choice': {
+          const payload = JSON.parse(target.getAttribute('data-payload') || '{}');
+          closeModal();
+          dispatchGameAction('RESOLVE_CHOICE', payload);
+          break;
+        }
+      }
+    }
+
+    document.addEventListener('click', handleGlobalClick);
+
+    // ---------- 17. LOGGING, TOASTS & UTILITIES ----------
+    function addLog(msg) {
+      if (!G) return;
+      G.log.push(msg);
+      if (G.log.length > 60) {
+        G.log.shift();
+      }
+    }
+
+    function notifySeat(seatIndex, msg, tone = 'info') {
+      if (net.mode === 'pass' || seatIndex === net.mySeat) {
+        showToast(msg, tone);
+      } else if (net.mode === 'host') {
+        const entry = net.conns.find(c => c.seat === seatIndex);
+        if (entry && entry.conn && entry.conn.open) {
+          try {
+            entry.conn.send({ type: 'TOAST', msg, tone });
+          } catch (e) {}
+        }
+      }
+    }
+
+    function showToast(msg, tone = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const styles = {
+        info: 'bg-[#1E2432] border-sky-400/70 text-sky-100',
+        success: 'bg-[#132A24] border-emerald-400/80 text-emerald-100',
+        error: 'bg-[#2D161C] border-red-400/80 text-red-100'
+      };
+
+      const el = document.createElement('div');
+      el.className = `toast-anim px-3.5 py-2 rounded-xl border text-xs font-bold shadow-xl text-center ${styles[tone] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
